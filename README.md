@@ -56,6 +56,20 @@ En el repositorio de datos, `figuras.json` dice qué dibujo usa cada bot: `{"Nom
 - Formas: `cuadrado`, `triangulo`, `circulo`, `flor`, `hexagono`, `nube`, `coordinador`.
 - Colores: `azul`, `cafe`, `rosado`, `naranjo`, `rojo`, `verde`, `negro`.
 
+## La oficina
+
+En `/oficina/` hay un edificio de tres pisos donde se ve trabajar a los bots. Usa los mismos avisos y la misma clave que el mapa; no pide avisos nuevos.
+
+- Trabajando: en su escritorio, con luz azul. Por aprobar: luz morada. Libre: camina por su piso.
+- Si un bot trabaja en el proyecto de otro, los fantasmas de los dos se juntan en una sala con el nombre del proyecto. Hay una sala por piso.
+- `oficina.json`, en el repositorio de datos, dice quién trabaja en cada piso, del 1 al 3. En el piso 1 el primero va en la recepción; en el 3, en la oficina del centro. `jefe` lleva corbata.
+
+```json
+{ "nombre": "Empresa", "jefe": "Gerente", "pisos": [{ "nombre": "Atención", "bots": ["Uno"] }, { "nombre": "Tecnología", "bots": ["Dos"] }, { "nombre": "Gerencia", "bots": ["Gerente"] }] }
+```
+
+Se ve sin clave en `/oficina/?ejemplo`. El 3D usa three.js 0.170 (licencia MIT), incluido en `oficina/vendor`.
+
 ## Pruebas
 
 `npm test`

@@ -1,14 +1,10 @@
 import { leerEventos, construirMapa, evaluar, resumirEtapas, conexiones, clave } from './logica.js';
 import { eventosEjemplo } from './ejemplo.js';
 import { leerFiguras, dibujarFigura } from './figuras.js';
+import { guardado, dueno, pedir, vigilarVersion } from './comun.js';
 
 const LECTURA_MS = 10000, SIN_LECTURA_MS = 180000;
 const $ = (id) => document.getElementById(id);
-const guardado = {
-  leer(k) { try { return localStorage.getItem('mapa.' + k); } catch { return null; } },
-  poner(k, v) { try { v == null ? localStorage.removeItem('mapa.' + k) : localStorage.setItem('mapa.' + k, v); return true; } catch { return false; } },
-};
-const dueno = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
 let conexion = { repo: guardado.leer('repo') || (dueno ? `${dueno}/mapa-datos` : ''), llave: guardado.leer('llave') };
 let diasEstancado = Number(guardado.leer('dias') ?? 5);
 if (!Number.isInteger(diasEstancado) || diasEstancado < 0) diasEstancado = 5;
@@ -46,18 +42,6 @@ const enDias = (n) => (n === 0 ? 'hoy' : n === 1 ? '1 día' : `${n} días`);
 const ir = (h) => { location.hash = h; };
 
 // ---------- Lectura ----------
-async function pedir(repo, llave, marca, archivo = 'eventos.jsonl') {
-  const r = await fetch(`https://api.github.com/repos/${repo}/contents/${archivo}`, {
-    cache: 'no-store', signal: AbortSignal.timeout(20000),
-    headers: { Accept: 'application/vnd.github.raw+json', Authorization: `Bearer ${llave}`, ...(marca ? { 'If-None-Match': marca } : {}) },
-  }).catch(() => { throw new Error('Sin conexión.'); });
-  if (r.status === 304) return null;
-  if (r.status === 401) throw new Error('La clave no sirve o venció. Cámbiala en Ajustes.');
-  if (r.status === 404) throw new Error('No encuentro los datos. Revisa el repositorio y los permisos de la clave.');
-  if (r.status === 403 || r.status === 429) throw new Error('GitHub no permitió leer. Revisa los permisos de la clave o espera unos minutos.');
-  if (!r.ok) throw new Error('GitHub no respondió bien. Se reintentará solo.');
-  return { texto: await r.text(), etag: r.headers.get('ETag') };
-}
 function cargar(texto) {
   const r = leerEventos(texto);
   problemas = r.problemas;
@@ -86,23 +70,7 @@ async function ciclo() {
 }
 
 // ---------- Versión nueva de la página ----------
-// GitHub deja que el navegador guarde la página 10 minutos. Aquí se revisa si hay una publicación
-// más nueva y, cuando todos sus archivos ya llegaron, se recarga sola una vez.
-let revisandoVersion = false;
-async function buscarVersion() {
-  if (revisandoVersion || document.hidden || ejemplo || document.activeElement?.matches('input')) return;
-  revisandoVersion = true;
-  const fecha = (r) => (r.ok && Date.parse(r.headers.get('Last-Modified'))) || 0;
-  try {
-    const pagina = location.origin + location.pathname, limite = () => AbortSignal.timeout(20000);
-    const nueva = fecha(await fetch(pagina, { method: 'HEAD', cache: 'no-store', signal: limite() }));
-    if (!nueva || nueva <= Number(guardado.leer('version'))) return;
-    const archivos = new Set([pagina, ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin + '/') && /\.(js|css)$/.test(n))]);
-    const llegadas = await Promise.all([...archivos].map((u) => fetch(u, { cache: 'reload', signal: limite() }).then(async (r) => { await r.arrayBuffer(); return fecha(r); })));
-    if (llegadas.some((f) => f < nueva) || document.activeElement?.matches('input')) return;
-    if (guardado.poner('version', nueva)) location.reload();
-  } catch { /* sin conexión: se intenta en la próxima vuelta */ } finally { revisandoVersion = false; }
-}
+const buscarVersion = vigilarVersion('version', () => ejemplo || document.activeElement?.matches('input'));
 setInterval(buscarVersion, 60000);
 
 // ---------- Pantalla ----------
