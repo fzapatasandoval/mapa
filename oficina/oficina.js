@@ -76,7 +76,8 @@ function actualizar() {
     let a = actores.get(b.k);
     if (!a) actores.set(b.k, (a = nuevoActor(b, i)));
     const antes = a.estado; a.estado = b.estado; a.punto.className = b.estado;
-    if (antes !== b.estado || !antes) { a.sentado = false; a.ruta = null; a.espera = b.estado === 'libre' && antes ? 1 : 0; if (b.estado !== 'libre') irA(a, a.puesto); }
+    // Al escritorio va solo quien trabaja. Los libres y los que esperan una aprobación pasean.
+    if (!antes || (antes === 'trabajando') !== (b.estado === 'trabajando')) { a.sentado = false; a.ruta = null; a.espera = antes ? 1 : 0; if (b.estado === 'trabajando') irA(a, a.puesto); }
   });
   const deben = new Set();
   for (const r of ahora.reuniones) {
@@ -99,7 +100,7 @@ function nuevoActor(b, i) {
   // Si hay más bots que escritorios, los demás trabajan de pie en un lugar libre.
   const puesto = piso.puestos[b.puesto] || piso.plano.alAzar(piso.puestos[0]);
   const a = { ...cuerpo, k: b.k, piso: b.piso, plano: piso.plano, puesto, conSilla: !!piso.puestos[b.puesto], x: puesto[0], z: puesto[1], y: 0, giro: FRENTE, meta: FRENTE, ruta: null, espera: 0, fase: i * 1.7, etiqueta: e, punto: p, estado: '' };
-  if (b.estado === 'libre') [a.x, a.z] = piso.plano.alAzar(puesto);
+  if (b.estado !== 'trabajando') [a.x, a.z] = piso.plano.alAzar(puesto);
   piso.grupo.add(a.raiz);
   return a;
 }
@@ -109,7 +110,7 @@ function irA(a, meta) {
   if (quieto.matches) { [a.x, a.z] = meta; a.ruta = []; }
 }
 function moverActor(a, dt, t) {
-  const trabaja = a.estado !== 'libre';
+  const trabaja = a.estado === 'trabajando';
   let paso = 0;
   if (a.ruta?.length) {
     const [x, z] = a.ruta[0], dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz), q = VELOCIDAD * (trabaja ? 1.7 : 1) * dt;
@@ -128,7 +129,7 @@ function moverActor(a, dt, t) {
   a.cuerpo.position.y = a.y + viva * (paso ? Math.abs(Math.sin(a.fase)) * .13 : 0);
   a.cuerpo.scale.set(1, 1 + viva * Math.sin(a.fase) * (paso ? .03 : .014), 1);
   const cierra = viva && (t + a.fase * .1) % 4.3 < .12; a.ojos.forEach((o) => { o.scale.y = cierra ? .15 : 1; });
-  const brillo = a.sentado || (trabaja && !a.ruta?.length) ? .72 + viva * Math.sin(t * 2.6) * .12 : 0; a.luz.material.opacity += (brillo - a.luz.material.opacity) * Math.min(1, dt * 5);
+  const brillo = a.estado === 'aprobar' || a.sentado || (trabaja && !a.ruta?.length) ? .72 + viva * Math.sin(t * 2.6) * .12 : 0; a.luz.material.opacity += (brillo - a.luz.material.opacity) * Math.min(1, dt * 5);
   if (LUZ[a.estado]) a.luz.material.color.set(LUZ[a.estado]);
 }
 function ponerFantasma(id, k, sala, i) {

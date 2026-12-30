@@ -47,7 +47,7 @@ Una línea JSON por aviso, siempre al final, sin tocar las anteriores:
 | `etapa_nueva`, `etapa_empezada`, `etapa_terminada` | Agrega o avanza una etapa. En una idea, `etapa_nueva` agrega una rama |
 | `espera_aprobacion`, `espera_a_alguien` | Queda esperando |
 | `decision` | Registra la decisión y cierra la espera de esa misma `etapa` (o la del proyecto, si `etapa` es `null`) |
-| `trabajo_empezado`, `trabajo_terminado` | Enciende o apaga el brillo. Se apaga solo tras 60 minutos sin avisos |
+| `trabajo_empezado`, `trabajo_terminado` | Enciende o apaga el brillo. Un trabajo corto se ve al menos un minuto desde que empezó. Se apaga solo tras 60 minutos sin avisos |
 
 `pedidoPor` es opcional en los avisos de trabajo: el nombre del bot que encargó ese trabajo, o el de la persona si lo pidió ella. Con él, el historial guarda lo que hizo un ayudante dentro de la tarea principal.
 
@@ -66,7 +66,7 @@ En el repositorio de datos, `figuras.json` dice qué dibujo usa cada bot: `{"Nom
 
 En `/oficina/` hay un edificio de tres pisos donde se ve trabajar a los bots. Usa los mismos avisos y la misma clave que el mapa; no pide avisos nuevos.
 
-- Trabajando: en su escritorio, con luz azul. Por aprobar: luz morada. Libre: camina por su piso.
+- Trabajando: en su escritorio, con luz azul. Por aprobar: camina por su piso con luz morada. Libre: camina sin luz.
 - Si un bot trabaja en el proyecto de otro, los fantasmas de los dos se juntan en una sala con el nombre del proyecto. Hay una sala por piso.
 - `oficina.json`, en el repositorio de datos, dice quién trabaja en cada piso, del 1 al 3. En el piso 1 el primero va en la recepción; en el 3, en la oficina del centro. `jefe` lleva corbata.
 
