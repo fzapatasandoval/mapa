@@ -2,6 +2,8 @@ import { leerEventos, construirMapa, evaluar, clave } from '../logica.js';
 import { leerFiguras } from '../figuras.js';
 import { guardado, dueno, pedir, vigilarVersion } from '../comun.js';
 import { leerOficina, estadoOficina, repartirSalas } from './estado.js';
+import { armarHistorial } from '../historial.js';
+import { crearHistorial } from '../panel-historial.js';
 import { crearEscena, crearBot, soltarBot, punto, LUZ } from './escena.js';
 import { oficinaEjemplo, figurasEjemplo, avisosEjemplo } from './ejemplo.js';
 
@@ -9,7 +11,7 @@ const LECTURA_MS = 10000, SIN_LECTURA_MS = 180000, CUADRO_MS = 1000 / 30, VELOCI
 const $ = (id) => document.getElementById(id);
 const quieto = matchMedia('(prefers-reduced-motion: reduce)');
 const conexion = { repo: guardado.leer('repo') || (dueno ? `${dueno}/mapa-datos` : ''), llave: guardado.leer('llave') };
-let ejemplo = false, paso = 0, cfg = null, figuras = new Map(), mapa = null, etag = null, ultima = 0, error = '', escena = null, ahora = null, salas = new Map(), turno = 0;
+let datosHistorial = null, versionHistorial = 0, verHistorial = false, ejemplo = false, paso = 0, cfg = null, figuras = new Map(), mapa = null, etag = null, ultima = 0, error = '', escena = null, ahora = null, salas = new Map(), turno = 0;
 const actores = new Map(), fantasmas = new Map();
 
 function el(tag, props = {}, ...hijos) {
@@ -21,12 +23,26 @@ function el(tag, props = {}, ...hijos) {
 const hora = (t) => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 // ---------- Datos ----------
+let eventos = [], leido = null;
+function recibir(texto) {
+  if (texto === leido) return;
+  leido = texto;
+  eventos = leerEventos(texto).eventos;
+  mapa = construirMapa(eventos);
+  renovarHistorial();
+}
+function renovarHistorial() {
+  // Aquí solo cuenta lo que hizo alguien de la oficina.
+  const h = armarHistorial(eventos, mapa.destinos), suyos = new Set(cfg.pisos.flatMap((p) => p.bots.map(clave))), es = (b) => b && suyos.has(clave(b));
+  versionHistorial++;
+  datosHistorial = { tareas: h.tareas.filter((t) => t.bots.some(es)), previas: h.previas.filter((p) => es(p.bot)), sinCierre: h.sinCierre.filter((s) => es(s.bot)), enCurso: h.enCurso.filter((s) => es(s.bot)) };
+}
 async function ciclo() {
   const mio = ++turno;
   try {
     if (ejemplo) {
       if (!cfg) { cfg = leerOficina(oficinaEjemplo); figuras = leerFiguras(figurasEjemplo, clave); }
-      mapa = construirMapa(leerEventos(avisosEjemplo(paso++)).eventos); ultima = Date.now(); error = '';
+      recibir(avisosEjemplo(paso++)); ultima = Date.now(); error = '';
     } else if (!document.hidden) {
       if (!cfg) {
         const [o, f] = await Promise.all([pedir(conexion.repo, conexion.llave, null, 'oficina.json'), pedir(conexion.repo, conexion.llave, null, 'figuras.json').catch(() => null)]);
@@ -35,7 +51,7 @@ async function ciclo() {
       }
       const r = await pedir(conexion.repo, conexion.llave, etag);
       if (mio !== turno) return;
-      if (r) { mapa = construirMapa(leerEventos(r.texto).eventos); etag = r.etag; }
+      if (r) { recibir(r.texto); etag = r.etag; }
       ultima = Date.now(); error = '';
     }
   } catch (e) {
@@ -54,6 +70,7 @@ function actualizar() {
   const v = evaluar(mapa, Date.now());
   if (Date.now() - ultima > SIN_LECTURA_MS) v.paralelas = [];
   ahora = estadoOficina(cfg, mapa, v);
+  if (verHistorial && datosHistorial.enCurso.length) renovarHistorial();
   salas = repartirSalas(ahora.reuniones, salas);
   ahora.bots.forEach((b, i) => {
     let a = actores.get(b.k);
@@ -129,10 +146,12 @@ function moverFantasma(id, f, dt, t) {
 
 // ---------- Pantalla ----------
 const etPisos = [];
+function reloj() { const b = el('b'); b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.7V8l2.3 1.6"/></svg>'; return b; }
 function abrir() {
   $('mensaje').hidden = true;
   escena = crearEscena($('escena'), cfg); document.title = cfg.nombre;
   cfg.pisos.forEach((p, i) => { const { e, p: pt } = etiqueta('', 'piso'); e.onclick = () => verPiso(i + 1); const t = el('span'); e.append(t); etPisos.push({ e, pt, t }); });
+  try { escena.ponerVistas(JSON.parse(guardado.leer('oficina.vistas'))); } catch { /* vista inicial */ }
   const n = Number(guardado.leer('piso')); verPiso(Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0);
   let antes = performance.now(), junta = 0;
   const cuadro = (t) => {
@@ -148,23 +167,35 @@ function abrir() {
 }
 const v3 = punto();
 function poner(e, visible, x, y, ancla = '-50%,-100%') { if (e.hidden === visible) e.hidden = !visible; if (visible) e.style.transform = `translate(${x}px,${y}px) translate(${ancla})`; }
+const dentro = (e, [x, y]) => [Math.max(8, x - 14 - e.offsetWidth), y];
 function etiquetas() {
   const piso = escena.cam.vista - 1, encima = (o, alto) => { o.raiz.getWorldPosition(v3); v3.y += alto + o.cuerpo.position.y; return escena.aPantalla(v3); };
   for (const a of actores.values()) poner(a.etiqueta, a.piso === piso, ...(a.piso === piso ? encima(a, 1.75) : []));
   for (const f of fantasmas.values()) { poner(f.etiqueta, f.sala === piso && f.ver > .5, ...(f.sala === piso ? encima(f, 1.6) : [])); }
-  etPisos.forEach(({ e }, i) => { v3.set(-11.6, i * 3.7 + 1.6, 7.9); poner(e, piso < 0, ...(piso < 0 ? escena.aPantalla(v3) : [0, 0]), 'calc(-100% - 14px),-50%'); });
+  etPisos.forEach(({ e }, i) => { v3.set(-11.6, i * 3.7 + 1.6, 7.9); poner(e, piso < 0, ...(piso < 0 ? dentro(e, escena.aPantalla(v3)) : [0, 0]), '0,-50%'); });
 }
-function verPiso(n) { escena.verPiso(n); guardado.poner('piso', n); if (ahora) panel(); }
+let guardarVista;
+function recordarVista() { $('centrar').hidden = escena.centrada(); clearTimeout(guardarVista); guardarVista = setTimeout(() => guardado.poner('oficina.vistas', JSON.stringify(escena.vistas())), 400); }
+function verPiso(n) { escena.verPiso(n); $('centrar').hidden = escena.centrada(); guardado.poner('piso', n); if (ahora) panel(); }
+const verEnMapa = (id) => { if (!ejemplo) open(`../#p=${encodeURIComponent(id)}`, 'mapa'); };
+const historial = crearHistorial(() => ({ datos: datosHistorial, figuras, abrir: verEnMapa }));
+let firma = '';
 function panel() {
+  // Solo se rehace si algo cambió: así un clic no se pierde cuando justo llegan datos.
+  const nueva = JSON.stringify([ahora, [...salas], escena.cam.vista, verHistorial, versionHistorial, new Date().toDateString()]);
+  if (nueva === firma) return;
+  firma = nueva;
   const n = escena.cam.vista, casa = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.5L8 2.5l6 5V14H2z"/></svg>';
   $('menu').hidden = $('lista').hidden = $('cuenta').hidden = false;
   const boton = (i, nombre) => { const b = el('b', {}, i ? String(i) : ''); if (!i) b.innerHTML = casa; return el('button', { type: 'button', 'aria-current': String(i === n), onclick: () => verPiso(i) }, b, nombre); };
   const foco = document.activeElement?.closest('#menu') && [...$('menu').querySelectorAll('button')].indexOf(document.activeElement);
-  $('menu').replaceChildren(el('h1', {}, cfg.nombre), boton(0, 'Edificio'), ...[3, 2, 1].map((i) => boton(i, cfg.pisos[i - 1].nombre)));
+  $('menu').replaceChildren(el('h1', {}, cfg.nombre), boton(0, 'Edificio'), ...[3, 2, 1].map((i) => boton(i, cfg.pisos[i - 1].nombre)), el('button', { type: 'button', clase: 'historia', 'aria-pressed': String(verHistorial), onclick: () => { verHistorial = !verHistorial; panel(); } }, reloj(), 'Historial'));
   if (foco >= 0 && foco !== null && foco !== false) $('menu').querySelectorAll('button')[foco]?.focus();
   const cuantos = (e, l = ahora.bots) => l.filter((b) => b.estado === e).length;
   $('cuenta').replaceChildren(...[['trabajando', 'trabajando'], ['aprobar', 'por aprobar'], ['libre', cuantos('libre') === 1 ? 'libre' : 'libres']].map(([e, t]) => el('span', {}, el('i', { clase: e }), `${cuantos(e)} ${t}`)));
   etPisos.forEach(({ pt, t }, i) => { const l = ahora.bots.filter((b) => b.piso === i), c = cuantos('trabajando', l); pt.className = c ? 'trabajando' : ''; t.textContent = `${cfg.pisos[i].nombre}: ${c ? `${c} trabajando` : 'nadie trabajando'}`; });
+  $('lista').classList.toggle('ancha', verHistorial);
+  if (verHistorial) { const s = $('lista').scrollTop; historial.pintar(); if (historial.raiz.parentNode !== $('lista')) $('lista').replaceChildren(el('h2', {}, 'Historial'), historial.raiz); else $('lista').scrollTop = s; return; }
   // Cada fila abre el proyecto en el mapa, siempre en la misma pestaña.
   const fila = (nombre, texto, clase, id) => el(id && !ejemplo ? 'a' : 'div', { clase: 'fila', ...(id && !ejemplo ? { href: `../#p=${encodeURIComponent(id)}`, target: 'mapa' } : {}) }, el('i', { clase }), el('b', {}, nombre, el('span', {}, texto)));
   const nombres = (r) => r.bots.map((k) => ahora.bots.find((b) => b.k === k).nombre).join(', ');
@@ -179,9 +210,9 @@ function aviso(titulo, texto, ...botones) { const m = $('mensaje'); m.hidden = f
 // ---------- Mover y acercar ----------
 {
   const c = $('escena'), dedos = new Map(); let escala = 1;
-  c.addEventListener('wheel', (e) => { if (!escena) return; e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; e.ctrlKey || e.metaKey ? escena.acercar(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * k)) * .01), e.clientX, e.clientY) : escena.mover(-e.deltaX * k, -e.deltaY * k); }, { passive: false });
+  c.addEventListener('wheel', (e) => { if (!escena) return; e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; e.ctrlKey || e.metaKey ? escena.acercar(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * k)) * .01), e.clientX, e.clientY) : escena.mover(-e.deltaX * k, -e.deltaY * k); recordarVista(); }, { passive: false });
   c.addEventListener('gesturestart', (e) => { e.preventDefault(); escala = 1; });
-  c.addEventListener('gesturechange', (e) => { e.preventDefault(); if (escena && dedos.size < 2) { escena.acercar(e.scale / escala, e.clientX, e.clientY); escala = e.scale; } });
+  c.addEventListener('gesturechange', (e) => { e.preventDefault(); if (escena && dedos.size < 2) { escena.acercar(e.scale / escala, e.clientX, e.clientY); escala = e.scale; recordarVista(); } });
   c.addEventListener('pointerdown', (e) => { dedos.set(e.pointerId, [e.clientX, e.clientY]); c.setPointerCapture(e.pointerId); c.classList.add('arrastrando'); });
   c.addEventListener('pointermove', (e) => {
     const a = dedos.get(e.pointerId); if (!a || !escena) return;
@@ -189,10 +220,11 @@ function aviso(titulo, texto, ...botones) { const m = $('mensaje'); m.hidden = f
     else escena.mover(e.clientX - a[0], e.clientY - a[1]);
     dedos.set(e.pointerId, [e.clientX, e.clientY]);
   });
-  const soltar = (e) => { dedos.delete(e.pointerId); if (!dedos.size) c.classList.remove('arrastrando'); };
+  const soltar = (e) => { dedos.delete(e.pointerId); if (escena) recordarVista(); if (!dedos.size) c.classList.remove('arrastrando'); };
   c.addEventListener('pointerup', soltar); c.addEventListener('pointercancel', soltar);
 }
 addEventListener('resize', () => escena?.tam());
+$('centrar').onclick = () => { escena.centrar(); recordarVista(); };
 const buscarVersion = vigilarVersion('version.oficina', () => ejemplo);
 setInterval(buscarVersion, 60000);
 document.addEventListener('visibilitychange', () => { buscarVersion(); if (!document.hidden && !ejemplo && conexion.llave) ciclo(); });

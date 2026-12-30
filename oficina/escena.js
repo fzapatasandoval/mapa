@@ -202,12 +202,18 @@ export function crearEscena(caja3d, cfg) {
   const C = new T.OrthographicCamera(-1, 1, 1, -1, .1, 300), DIR = new T.Vector3(60, 56, 60), DER = new T.Vector3(1, 0, -1).normalize(), ARR = new T.Vector3().crossVectors(DIR, DER).normalize();
   const cam = { vista: 0, x: 0, y: 0, z: 1, foco: new T.Vector3(1, 4.6, 2.4), alto: 38 };
   const meta = { foco: cam.foco.clone(), alto: 38 };
+  // Los tres pisos comparten el zoom y la posición; el edificio completo tiene los suyos.
+  const vistas = [[0, 0, 1], [0, 0, 1]];
   function encuadre() { const a = innerWidth / innerHeight, v = cam.vista; meta.alto = v ? Math.max(20.4, 29 / a) : Math.max(38, 47 / a); meta.foco.set(v ? .4 : 1, v ? (v - 1) * H + .9 : 4.6, v ? 0 : 2.4); }
   function tam() { R.setSize(innerWidth, innerHeight); encuadre(); }
   tam();
   return {
     pisos, cam,
-    verPiso(n) { cam.vista = n; cam.x = cam.y = 0; cam.z = 1; pisos.forEach((p, i) => { p.grupo.visible = !n || i < n; p.frente.visible = i !== n - 1; }); arriba.visible = !n; alero.visible = n !== 1; encuadre(); R.shadowMap.needsUpdate = true; },
+    vistas() { vistas[cam.vista ? 1 : 0] = [cam.x, cam.y, cam.z]; return vistas; },
+    ponerVistas(v) { if (Array.isArray(v) && v.length === 2 && v.every((q) => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite) && q[2] >= .5 && q[2] <= 5)) { vistas[0] = v[0]; vistas[1] = v[1]; [cam.x, cam.y, cam.z] = vistas[cam.vista ? 1 : 0]; } },
+    centrar() { cam.x = cam.y = 0; cam.z = 1; },
+    centrada: () => Math.abs(cam.x) < .5 && Math.abs(cam.y) < .5 && Math.abs(cam.z - 1) < .03,
+    verPiso(n) { vistas[cam.vista ? 1 : 0] = [cam.x, cam.y, cam.z]; cam.vista = n; [cam.x, cam.y, cam.z] = vistas[n ? 1 : 0]; pisos.forEach((p, i) => { p.grupo.visible = !n || i < n; p.frente.visible = i !== n - 1; }); arriba.visible = !n; alero.visible = n !== 1; encuadre(); R.shadowMap.needsUpdate = true; },
     tam,
     mover(dx, dy) { const e = cam.alto / cam.z / innerHeight; cam.x -= dx * e; cam.y += dy * e; },
     acercar(f, px, py) { const z = Math.min(5, Math.max(.5, cam.z * f)), a = cam.alto / innerHeight, k = 1 / cam.z - 1 / z; cam.x += (px - innerWidth / 2) * a * k; cam.y -= (py - innerHeight / 2) * a * k; cam.z = z; },

@@ -20,6 +20,10 @@ Arrastra con el mouse o desliza dos dedos en el trackpad para moverte. Pellizca,
 
 Un bot que avisa en un proyecto de otro aparece chico y transparente a la derecha de ese proyecto. Mientras trabaja ahí, brilla.
 
+## Historial
+
+Muestra las tareas hechas por día, semana o mes. Sale de los mismos avisos; no guarda nada aparte. Una tarea es un `trabajo_empezado` con su `trabajo_terminado`, o una etapa o proyecto terminado. Lo que otros bots hicieron para ella aparece al abrirla. Una tarea que cruza la medianoche cuenta en el día en que terminó. En la oficina solo salen las tareas con algún bot de la oficina.
+
 ## Versiones nuevas
 
 La página revisa cada minuto si se publicó una versión más nueva y se recarga sola. Espera si estás escribiendo o viendo el ejemplo.
@@ -44,6 +48,8 @@ Una línea JSON por aviso, siempre al final, sin tocar las anteriores:
 | `espera_aprobacion`, `espera_a_alguien` | Queda esperando |
 | `decision` | Registra la decisión y cierra la espera de esa misma `etapa` (o la del proyecto, si `etapa` es `null`) |
 | `trabajo_empezado`, `trabajo_terminado` | Enciende o apaga el brillo. Se apaga solo tras 60 minutos sin avisos |
+
+`pedidoPor` es opcional en los avisos de trabajo: el nombre del bot que encargó ese trabajo, o el de la persona si lo pidió ella. Con él, el historial guarda lo que hizo un ayudante dentro de la tarea principal.
 
 `dependeDe` es opcional: nombres de etapas del mismo proyecto o, en `proyecto_nuevo`, los `destinoId` de otros proyectos. Sin él, las etapas van una después de otra.
 
