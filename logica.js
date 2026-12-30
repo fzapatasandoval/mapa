@@ -50,12 +50,18 @@ function crearDestino(e, clase) {
 
 /** Aplica los avisos en el orden del archivo. */
 export function construirMapa(eventos) {
-  const destinos = new Map(), bots = new Map(), actividad = new Map();
+  const destinos = new Map(), bots = new Map(), actividad = new Map(), paralelas = new Map();
   let ultimoAviso = null;
   for (const e of eventos) {
     ultimoAviso = Math.max(ultimoAviso ?? e.fecha, e.fecha);
     const cb = e.bot ? clave(e.bot) : null;
     if (cb && !bots.has(cb)) bots.set(cb, e.bot);
+
+    // Todo lo que cada bot tiene abierto a la vez (la oficina lo muestra con fantasmas).
+    const par = `${cb}|${e.destinoId}`;
+    if (e.tipo === 'trabajo_empezado' && cb) paralelas.set(par, { bot: cb, destinoId: e.destinoId, etapa: e.etapa, fecha: e.fecha, texto: e.texto });
+    else if (e.tipo === 'trabajo_terminado' && cb) { for (const [k, a] of paralelas) if (a.bot === cb && (!e.destinoId || !a.destinoId || a.destinoId === e.destinoId)) paralelas.delete(k); }
+    else if (cb && paralelas.has(par)) paralelas.get(par).fecha = e.fecha;
 
     if (e.tipo === 'trabajo_empezado' && cb) {
       actividad.set(cb, { bot: cb, destinoId: e.destinoId, etapa: e.etapa, fecha: e.fecha, texto: e.texto });
@@ -122,7 +128,7 @@ export function construirMapa(eventos) {
     }
     if (/^(etapa_|decision|espera_)/.test(e.tipo) && ['pausado', 'aparcada'].includes(d.situacion)) d.situacion = 'activo';
   }
-  return { destinos, bots, actividad: [...actividad.values()], ultimoAviso };
+  return { destinos, bots, actividad: [...actividad.values()], paralelas: [...paralelas.values()], ultimoAviso };
 }
 
 /** Lo que depende de la hora: días, estancados, seguimientos y brillo. */
@@ -150,8 +156,8 @@ export function evaluar(mapa, ahora, { diasEstancado = 5, diasSeguimiento = 2 } 
     }
     if (v.estancado) estancados.push({ d, w: null });
   }
-  const actividad = mapa.actividad.filter((a) => ahora - a.fecha < MINUTOS_BRILLO * 60000);
-  return { porId, aprobar, estancados, seguimiento, actividad };
+  const vigente = (a) => ahora - a.fecha < MINUTOS_BRILLO * 60000;
+  return { porId, aprobar, estancados, seguimiento, actividad: mapa.actividad.filter(vigente), paralelas: mapa.paralelas.filter(vigente) };
 }
 
 function siguientePaso(d, esperas, completo) {
