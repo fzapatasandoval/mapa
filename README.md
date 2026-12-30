@@ -1,0 +1,42 @@
+# Mapa
+
+Una página para ver en qué está cada bot, cada proyecto y cada idea. Solo muestra: no cambia ni envía nada.
+
+La página no contiene datos. Los lee cada 10 segundos desde `eventos.jsonl`, en un repositorio privado aparte, con una clave de solo lectura que queda guardada en el navegador de cada equipo.
+
+## Abrirla
+
+1. Entra a la página publicada.
+2. Escribe el repositorio de datos (`usuario/mapa-datos`) y la clave.
+3. Para probar sin clave, toca **Ver un ejemplo**.
+
+En el computador, sin publicar: `python3 -m http.server 8000 --bind 127.0.0.1` y abre `http://127.0.0.1:8000`.
+
+## La clave
+
+Clave de GitHub de tipo *fine-grained*, solo para `mapa-datos`, con permiso **Contents: Read-only** y nada más. Si pierdes un equipo, bórrala en GitHub. Las páginas publicadas bajo el mismo `usuario.github.io` comparten el guardado del navegador: no publiques ahí páginas de otras personas.
+
+## Formato de los avisos
+
+Una línea JSON por aviso, siempre al final, sin tocar las anteriores:
+
+```json
+{"id":"ev-0002","fecha":"2026-12-29T21:30:00-03:00","bot":"Nombre","tipo":"etapa_nueva","destinoId":"huerto","titulo":"Huerto","etapa":"Plantar","texto":"Detalle","dependeDe":["Medir"]}
+```
+
+| Tipo | Efecto |
+|---|---|
+| `idea_nueva`, `idea_aparcada`, `idea_descartada` | Crea o archiva una idea |
+| `proyecto_nuevo`, `proyecto_pausado`, `proyecto_terminado` | Crea o archiva un proyecto. Con el `destinoId` de una idea, la convierte y conserva su historia |
+| `etapa_nueva`, `etapa_empezada`, `etapa_terminada` | Agrega o avanza una etapa. En una idea, `etapa_nueva` agrega una rama |
+| `espera_aprobacion`, `espera_a_alguien` | Queda esperando |
+| `decision` | Registra la decisión y cierra la espera de esa misma `etapa` (o la del proyecto, si `etapa` es `null`) |
+| `trabajo_empezado`, `trabajo_terminado` | Enciende o apaga el brillo. Se apaga solo tras 60 minutos sin avisos |
+
+`dependeDe` es opcional: nombres de etapas del mismo proyecto o, en `proyecto_nuevo`, los `destinoId` de otros proyectos. Sin él, las etapas van una después de otra.
+
+Estancado: más de 5 días sin avance (se cambia en Ajustes). Seguimiento: 2 días esperando a otro.
+
+## Pruebas
+
+`npm test`

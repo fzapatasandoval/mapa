@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F5F7FA">
+<title>Mi mapa</title>
+<link rel="icon" href="icono.svg">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<main id="principal">
+  <header>
+    <h1>Mi mapa</h1>
+    <p id="estado" role="status"></p>
+    <button id="ajustes" class="enlace" type="button">Ajustes</button>
+  </header>
+  <p id="aviso" hidden></p>
+  <nav id="resumen" aria-label="Lo que necesita tu atención"></nav>
+  <div id="mapa"></div>
+</main>
+<aside id="panel" hidden></aside>
+<script type="module" src="app.js"></script>
+</body>
+</html>
