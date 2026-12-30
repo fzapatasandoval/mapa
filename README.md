@@ -41,6 +41,13 @@ Una línea JSON por aviso, siempre al final, sin tocar las anteriores:
 
 Estancado: más de 5 días sin avance (se cambia en Ajustes). Seguimiento: 2 días esperando a otro.
 
+## Dibujos de los bots
+
+En el repositorio de datos, `figuras.json` dice qué dibujo usa cada bot: `{"Nombre del bot": ["flor", "verde"]}`. Sin él, cada bot muestra su inicial. Se vuelve a leer al recargar la página o cuando llega un aviso.
+
+- Formas: `cuadrado`, `triangulo`, `circulo`, `flor`, `hexagono`, `nube`, `coordinador`.
+- Colores: `azul`, `cafe`, `rosado`, `naranjo`, `rojo`, `verde`, `negro`.
+
 ## Pruebas
 
 `npm test`
