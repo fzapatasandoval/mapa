@@ -1,5 +1,6 @@
 import { leerEventos, construirMapa, evaluar, resumirEtapas, conexiones, clave } from './logica.js';
 import { eventosEjemplo } from './ejemplo.js';
+import { leerFiguras, dibujarFigura } from './figuras.js';
 
 const LECTURA_MS = 10000, SIN_LECTURA_MS = 180000;
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ let plegados = new Set();
 try { plegados = new Set(JSON.parse(guardado.leer('plegados') || '[]')); } catch { /* se parte sin plegar */ }
 
 let mapa = null, problemas = [], etag = null, ultimaLectura = 0, error = '', ejemplo = false, paso = 0;
-let conocidos = null, turno = 0;
+let conocidos = null, turno = 0, figuras = leerFiguras('', clave), faltanFiguras = true;
 
 const ESTADOS = { hecha: 'Hecha', en_curso: 'En curso', esperando: 'Espera a otro', esperando_aprobacion: 'Por aprobar', pendiente: 'Pendiente' };
 const DIBUJO = { hecha: 'M4 10l4 5 8-10', en_curso: 'M7 5l8 5-8 5z', esperando: 'M10 3v7l5 3', esperando_aprobacion: 'M10 3v9M10 15v2.5', pendiente: '' };
@@ -38,16 +39,6 @@ function svg(tag, attrs) {
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   return n;
 }
-/** Dibujo propio de cada bot. Los que no están aquí usan su inicial. */
-const FIGURAS = { adan: nube };
-function nube() {
-  const s = svg('svg', { viewBox: '165 62 600 560', 'aria-hidden': 'true' });
-  for (const [x, y, radio] of [[385, 278, 205], [512, 220, 148], [605, 325, 152], [320, 426, 147], [460, 440, 132]]) s.append(svg('circle', { cx: x, cy: y, r: radio, fill: '#4184F4' }));
-  for (const d of ['M460 218L498 292', 'M582 186L617 260']) s.append(svg('path', { d, stroke: '#F5F7FA', 'stroke-width': 58, 'stroke-linecap': 'round' }));
-  s.append(svg('circle', { cx: 660, cy: 540, r: 107, fill: '#F5F7FA' }), svg('circle', { cx: 660, cy: 540, r: 81, fill: '#E8983A' }),
-    svg('path', { d: 'M660 504l11.8 23.8 26.3 3.8-19 18.5 4.5 26.2L660 564l-23.6 12.3 4.5-26.2-19-18.5 26.3-3.8z', fill: '#fff', stroke: '#fff', 'stroke-width': 6, 'stroke-linejoin': 'round' }));
-  return s;
-}
 const corta = (t) => new Date(t).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }).replace('.', '');
 const hora = (t) => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
 const cuando = (t) => (new Date(t).toDateString() === new Date().toDateString() ? hora(t) : `${corta(t)}, ${hora(t)}`);
@@ -55,8 +46,8 @@ const enDias = (n) => (n === 0 ? 'hoy' : n === 1 ? '1 día' : `${n} días`);
 const ir = (h) => { location.hash = h; };
 
 // ---------- Lectura ----------
-async function pedir(repo, llave, marca) {
-  const r = await fetch(`https://api.github.com/repos/${repo}/contents/eventos.jsonl`, {
+async function pedir(repo, llave, marca, archivo = 'eventos.jsonl') {
+  const r = await fetch(`https://api.github.com/repos/${repo}/contents/${archivo}`, {
     cache: 'no-store', signal: AbortSignal.timeout(20000),
     headers: { Accept: 'application/vnd.github.raw+json', Authorization: `Bearer ${llave}`, ...(marca ? { 'If-None-Match': marca } : {}) },
   }).catch(() => { throw new Error('Sin conexión.'); });
@@ -80,6 +71,13 @@ async function ciclo() {
       const r = await pedir(conexion.repo, conexion.llave, etag);
       if (mio !== turno) return;
       if (r) { cargar(r.texto); etag = r.etag; }
+      if (r || faltanFiguras) {
+        // Los dibujos son opcionales: si fallan, el mapa sigue con los que ya tenía.
+        const f = await pedir(conexion.repo, conexion.llave, null, 'figuras.json').catch(() => null);
+        if (mio !== turno) return;
+        if (f) figuras = leerFiguras(f.texto, clave);
+        faltanFiguras = false;
+      }
       ultimaLectura = Date.now(); error = '';
     } catch (e) { if (mio !== turno) return; error = e.message; }
   }
@@ -103,7 +101,7 @@ function pintar() {
   const v = evaluar(mapa, Date.now(), { diasEstancado });
   if (!ejemplo && Date.now() - ultimaLectura > SIN_LECTURA_MS) v.actividad = [];
   // Solo se redibuja si algo cambió: así no salta la pantalla ni se pierde el foco.
-  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado]);
+  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado, [...figuras]]);
   if (nueva === firma) return;
   firma = nueva;
   resumen(v);
@@ -155,7 +153,7 @@ function dibujar(v) {
   grupos.forEach((g, gi) => {
     const act = v.actividad.find((a) => a.bot === g.k);
     const plegado = plegados.has(g.k) && g.items.length > 0;
-    const top = y, figura = FIGURAS[g.k], r = movil ? 22 : figura ? 46 : 32;
+    const top = y, figura = figuras.get(g.k), r = movil ? 22 : figura ? 43 : 32;
     const foco = act && mapa.destinos.get(act.destinoId);
     const sub = act ? `Trabajando${foco ? ' en ' + (act.etapa || foco.titulo) : ' (sin proyecto indicado)'}` : plegado ? `${g.items.length} ${g.items.length === 1 ? 'rama oculta' : 'ramas ocultas'}` : '';
     // En el computador el bot queda a media altura de sus ramas.
@@ -168,7 +166,7 @@ function dibujar(v) {
     lugarBot.set(g.k, { x: cx, y: cy, r, gi });
     const b = el('button', { type: 'button', clase: 'bot' + (act ? ' activo' : '') + (g.k ? '' : ' suelto') + (figura ? ' figura' : ''), 'aria-expanded': String(!plegado), title: plegado ? 'Mostrar ramas' : 'Ocultar ramas', css: movil ? { left: cx - r, top, right: 12 } : { left: cx - 80, top: cy - r },
       onclick: () => { plegado ? plegados.delete(g.k) : plegados.add(g.k); guardado.poner('plegados', JSON.stringify([...plegados])); pintar(); } },
-      el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? figura() : g.k ? g.nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase() : ''), el('span', {}, el('span', { clase: 'dos' }, g.nombre), el('span', { clase: 'sub dos' }, sub)));
+      el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : g.k ? g.nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase() : ''), el('span', {}, el('span', { clase: 'dos' }, g.nombre), el('span', { clase: 'sub dos' }, sub)));
     lienzo.append(b);
     if (movil) y += r * 2 + 18;
     if (plegado) { y = Math.max(y, movil ? 0 : cy + 92); return; }
@@ -431,7 +429,7 @@ function formulario(boton) {
       const datos = await pedir(r, k, null);
       conexion = { repo: r, llave: k };
       const quedo = guardado.poner('repo', r) && guardado.poner('llave', k);
-      ejemplo = false; conocidos = null; etag = datos.etag; ultimaLectura = Date.now(); error = '';
+      ejemplo = false; conocidos = null; faltanFiguras = true; etag = datos.etag; ultimaLectura = Date.now(); error = '';
       cargar(datos.texto); firma = '';
       if (!quedo) alert('Este navegador no deja guardar la clave. Te la pedirá cada vez.');
       ir(''); ciclo();
