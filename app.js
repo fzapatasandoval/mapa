@@ -2,6 +2,8 @@ import { leerEventos, construirMapa, evaluar, resumirEtapas, conexiones, clave }
 import { eventosEjemplo } from './ejemplo.js';
 import { leerFiguras, dibujarFigura } from './figuras.js';
 import { guardado, dueno, pedir, vigilarVersion } from './comun.js';
+import { armarHistorial } from './historial.js';
+import { crearHistorial } from './panel-historial.js';
 
 const LECTURA_MS = 10000, SIN_LECTURA_MS = 180000;
 const $ = (id) => document.getElementById(id);
@@ -11,7 +13,7 @@ if (!Number.isInteger(diasEstancado) || diasEstancado < 0) diasEstancado = 5;
 let plegados = new Set();
 try { plegados = new Set(JSON.parse(guardado.leer('plegados') || '[]')); } catch { /* se parte sin plegar */ }
 
-let mapa = null, problemas = [], etag = null, ultimaLectura = 0, error = '', ejemplo = false, paso = 0;
+let datosHistorial = null, eventosLeidos = [], versionHistorial = 0, mapa = null, problemas = [], etag = null, ultimaLectura = 0, error = '', ejemplo = false, paso = 0;
 let conocidos = null, turno = 0, figuras = leerFiguras('', clave), faltanFiguras = true;
 
 const ESTADOS = { hecha: 'Hecha', en_curso: 'En curso', esperando: 'Espera a otro', esperando_aprobacion: 'Por aprobar', pendiente: 'Pendiente' };
@@ -46,7 +48,9 @@ function cargar(texto) {
   const r = leerEventos(texto);
   problemas = r.problemas;
   mapa = construirMapa(r.eventos);
+  eventosLeidos = r.eventos; renovarHistorial();
 }
+function renovarHistorial() { datosHistorial = armarHistorial(eventosLeidos, mapa.destinos); versionHistorial++; }
 async function ciclo() {
   const mio = ++turno;
   if (ejemplo) cargar(eventosEjemplo(paso++));
@@ -77,7 +81,7 @@ setInterval(buscarVersion, 60000);
 let firma = '';
 function pintar() {
   const conectado = ejemplo || conexion.llave;
-  $('ajustes').hidden = !conectado;
+  $('ajustes').hidden = $('ver-historial').hidden = !conectado;
   const est = $('estado');
   est.className = error ? 'mal' : '';
   est.textContent = ejemplo ? 'Ejemplo: datos inventados' : !conectado ? '' : error ? error + (ultimaLectura ? ` Último dato: ${hora(ultimaLectura)}.` : '')
@@ -86,10 +90,11 @@ function pintar() {
   $('aviso').hidden = !problemas.length;
   $('aviso').textContent = problemas.length ? `${problemas.length === 1 ? 'Un aviso no se pudo leer' : `${problemas.length} avisos no se pudieron leer`}: línea ${problemas.slice(0, 3).map((p) => `${p.linea} (${p.motivo})`).join(', ')}${problemas.length > 3 ? '…' : ''}` : '';
   if (!mapa) { $('mapa').replaceChildren(); panel(null); return; }
+  if (datosHistorial.enCurso.length && location.hash === '#historial') renovarHistorial();
   const v = evaluar(mapa, Date.now(), { diasEstancado });
   if (!ejemplo && Date.now() - ultimaLectura > SIN_LECTURA_MS) v.actividad = [];
   // Solo se redibuja si algo cambió: así no salta la pantalla ni se pierde el foco.
-  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado, [...figuras]]);
+  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado, [...figuras], versionHistorial, new Date().toDateString()]);
   if (nueva === firma) return;
   firma = nueva;
   resumen(v);
@@ -365,12 +370,13 @@ function panel(v) {
   const h = decodeURIComponent(location.hash.slice(1));
   const d = v && h.startsWith('p=') ? mapa.destinos.get(h.slice(2)) : null;
   const lista = v && h.startsWith('ver=') ? h.slice(4) : null;
-  const quiere = d || lista || (h === 'ajustes' && (ejemplo || conexion.llave));
+  const quiere = d || lista || (v && h === 'historial') || (h === 'ajustes' && (ejemplo || conexion.llave));
   if (quiere && $('panel').hidden) scrollMapa = scrollY; // antes de ocultar el mapa en el celular
   document.body.classList.toggle('con-panel', !!quiere);
   if (!quiere) { $('panel').hidden = true; $('panel').dataset.de = ''; if (scrollMapa != null) { scrollTo(0, scrollMapa); scrollMapa = null; } return; }
-  if (d) detalle(d, v.porId.get(d.id)); else if (lista) listado(lista, v); else if ($('panel').dataset.de !== location.hash) ajustes();
+  if (d) detalle(d, v.porId.get(d.id)); else if (lista) listado(lista, v); else if (h === 'historial') { historial.pintar(); abrirPanel(el('h2', {}, 'Historial'), historial.raiz); } else if ($('panel').dataset.de !== location.hash) ajustes();
 }
+const historial = crearHistorial(() => ({ datos: datosHistorial, figuras, abrir: (id) => ir('p=' + encodeURIComponent(id)) }));
 function detalle(d, e) {
   const ultimo = d.historial.filter((x) => !x.tipo.startsWith('trabajo_') && x.texto).at(-1);
   const linea = (x) => [ACCION[x.tipo], x.etapa].filter(Boolean).join(': ');
@@ -440,5 +446,6 @@ let espera; addEventListener('resize', () => { clearTimeout(espera); espera = se
 document.addEventListener('visibilitychange', buscarVersion);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !ejemplo && conexion.llave) ciclo(); });
 $('ajustes').onclick = () => ir('ajustes');
+$('ver-historial').onclick = () => ir(location.hash === '#historial' ? '' : 'historial');
 ciclo();
 buscarVersion();

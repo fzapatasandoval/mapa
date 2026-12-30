@@ -34,6 +34,7 @@ export function leerEventos(contenido) {
       titulo: esTexto(e.titulo) ? e.titulo.trim() : null,
       etapa: esTexto(e.etapa) ? e.etapa.trim() : null,
       texto: esTexto(e.texto) ? e.texto.trim() : '',
+      pedidoPor: esTexto(e.pedidoPor) ? e.pedidoPor.trim().replace(/^@/, '') : null,
       dependeDe: Array.isArray(e.dependeDe) ? e.dependeDe.filter(esTexto).map((d) => d.trim()) : null,
     });
   });
