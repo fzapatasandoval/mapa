@@ -16,6 +16,10 @@ En el computador, sin publicar: `python3 -m http.server 8000 --bind 127.0.0.1` y
 
 Arrastra con el mouse o desliza dos dedos en el trackpad para moverte. Pellizca, o usa Ctrl/Cmd y la rueda, para acercar y alejar. **Ver todo** encuadra el mapa completo.
 
+## Bots que ayudan
+
+Un bot que avisa en un proyecto de otro aparece chico y transparente a la derecha de ese proyecto. Mientras trabaja ahí, brilla.
+
 ## Versiones nuevas
 
 La página revisa cada minuto si se publicó una versión más nueva y se recarga sola. Espera si estás escribiendo o viendo el ejemplo.

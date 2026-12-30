@@ -152,7 +152,7 @@ function dibujar(v) {
   const movil = innerWidth < 820, W = cont.clientWidth, S = svg('svg', { 'aria-hidden': 'true' });
   const lienzo = el('div', { clase: 'lienzo' }, S);
   const abierto = decodeURIComponent(location.hash.slice(1)).replace(/^p=/, '');
-  const sitios = new Map(), puntos = new Map(), lugarBot = new Map();
+  const sitios = new Map();
   let y = 14, ancho = W;
   const trazo = (d, color, w = 2, dash = '') => S.append(svg('path', { d, fill: 'none', stroke: color, 'stroke-width': w, ...(dash ? { 'stroke-dasharray': dash } : {}) }));
   const luz = (d) => { S.append(svg('path', { d, fill: 'none', stroke: '#7FA8FF', 'stroke-width': 11, opacity: .38 })); trazo(d, '#2563EB', 3.5); };
@@ -170,7 +170,7 @@ function dibujar(v) {
     return Math.max(cardH, ...Object.values(porNivel).map((n) => n * 122));
   };
 
-  grupos.forEach((g, gi) => {
+  grupos.forEach((g) => {
     const act = v.actividad.find((a) => a.bot === g.k);
     const plegado = plegados.has(g.k) && g.items.length > 0;
     const top = y, figura = figuras.get(g.k), r = movil ? 22 : figura ? 43 : 32;
@@ -183,7 +183,6 @@ function dibujar(v) {
       const total = altos.reduce((a, b) => a + b, 0), fin = g.items.at(-1);
       cy = Math.max(top + r, top + (altoDe(g.items[0]) / 2 + total - altos.at(-1) + altoDe(fin) / 2) / 2);
     }
-    lugarBot.set(g.k, { x: cx, y: cy, r, gi });
     const b = el('button', { type: 'button', clase: 'bot' + (act ? ' activo' : '') + (g.k ? '' : ' suelto') + (figura ? ' figura' : ''), 'aria-expanded': String(!plegado), title: plegado ? 'Mostrar ramas' : 'Ocultar ramas', css: movil ? { left: cx - r, top, right: 12 } : { left: cx - 80, top: cy - r },
       onclick: () => { plegado ? plegados.delete(g.k) : plegados.add(g.k); guardado.poner('plegados', JSON.stringify([...plegados])); pintar(); } },
       el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : g.k ? g.nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase() : ''), el('span', {}, el('span', { clase: 'dos' }, g.nombre), el('span', { clase: 'sub dos' }, sub)));
@@ -202,7 +201,7 @@ function dibujar(v) {
       nodos.forEach((n) => (niveles[n.nivel] ||= []).push(n));
       const altoFila = altoDe(d);
       const my = y + (movil ? alto / 2 : altoFila / 2);
-      sitios.set(d.id, { y: my, gi });
+      sitios.set(d.id, { y: my });
       const rama = movil ? `M${cx} ${cy + r} V${my - 10} Q${cx} ${my} ${cx + 10} ${my} H${cardX}` : curva([cx + r, cy], [cardX, my]);
       propia ? luz(rama) : trazo(rama, idea ? '#0F766E' : '#C3CBD6', 2, idea ? '5 5' : '');
       const cls = (enEl.length && (idea || !nodos.some(brilla)) ? ' activo' : '') + (abierto === d.id ? ' elegido' : '') + (conocidos && !conocidos.has(d.id) ? ' nuevo' : '');
@@ -222,6 +221,16 @@ function dibujar(v) {
         falta.length && movil ? el('span', { clase: 'linea m' }, `Depende de ${falta.join(', ')}`) : null,
         el('span', { clase: e.estancado ? 'rojo' : 'm' }, e.estancado ? `Estancado: ${enDias(e.dias)}` : e.dias ? `${enDias(e.dias)} sin avance` : 'Avanzó hoy')));
 
+      // Bots que ayudan: pequeños y transparentes, en fila a la derecha del proyecto. Primero los que trabajan ahora.
+      const ayudan = d.colaboradores.map((nombre) => ({ nombre, k: clave(nombre), ahora: enEl.some((a) => a.bot === clave(nombre)) })).sort((a, b) => b.ahora - a.ahora);
+      if (ayudan.length) {
+        const tam = movil ? 34 : 38, cabe = 3, fila = ayudan.slice(0, ayudan.length > cabe ? cabe - 1 : cabe);
+        const cola = el('div', { clase: 'cola', title: `Ayudan: ${ayudan.map((x) => x.nombre).join(', ')}`, css: movil ? { right: 22, top: my - alto / 2 - 20 } : { left: cardX + cardW + 7, top: my - tam - 12 } },
+          ...fila.map((x) => { const f = figuras.get(x.k); return el('span', { clase: 'ayuda' + (x.ahora ? ' ahora' : '') + (f ? '' : ' letra'), css: { width: tam, height: tam } }, f ? dibujarFigura(f, svg) : x.nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase()); }),
+          ayudan.length > cabe ? el('span', { clase: 'ayuda mas', css: { height: tam } }, `+${ayudan.length - fila.length}`) : null);
+        lienzo.append(cola);
+      }
+
       // Etapas
       const entrada = new Map(), salida = new Map();
       let yy = movil ? my + alto / 2 + 34 : 0;
@@ -236,7 +245,6 @@ function dibujar(v) {
             else { w = 172; x = cardX + cardW + 95 + ni * 188; py = my + (i - (k - 1) / 2) * 122; ancho = Math.max(ancho, x + 100); }
             entrada.set(n, movil ? [x, py - 17] : [x - 17, py]);
             salida.set(n, movil ? [x, lado ? py + 17 : py + 76] : [x + 17, py]);
-            n.miembros.forEach((m) => puntos.set(`${d.id}|${m}`, [x, py, lado]));
             const icono = svg('svg', { viewBox: '0 0 20 20', 'aria-hidden': 'true' });
             icono.append(svg('path', { d: DIBUJO[n.estado], ...(n.estado === 'en_curso' ? { fill: '#fff', stroke: 'none' } : {}) }));
             lienzo.append(el('button', { type: 'button', clase: `etapa ${lado ? 'lado' : 'abajo'} ${n.estado}${brilla(n) ? ' activo' : ''}`, onclick: () => ir('p=' + encodeURIComponent(d.id)),
@@ -247,8 +255,8 @@ function dibujar(v) {
         }
       });
       const origen = movil ? [cardX + 46, my + alto / 2] : [cardX + cardW, my];
-      const camino = new Set(); // ramas hasta la etapa donde trabaja el bot responsable
-      if (propia) for (let n = nodos.find(brilla); n; n = nodos[n.deps[0]]) camino.add(n);
+      const camino = new Set(); // ramas hasta cada etapa donde se está trabajando
+      for (const meta of nodos.filter(brilla)) for (let n = meta; n; n = nodos[n.deps[0]]) camino.add(n);
       nodos.forEach((n) => (n.deps.length ? n.deps.map((p) => nodos[p]) : [null]).forEach((p) => {
         const c = curva(p ? salida.get(p) : origen, entrada.get(n), movil);
         const listo = p ? p.estado === 'hecha' : n.estado !== 'pendiente';
@@ -277,20 +285,6 @@ function dibujar(v) {
     return y0 + orden.length * 30;
   }
 
-  // Un bot ayudando en la rama de su vecino: línea de luz hasta la etapa. Si está lejos, basta el texto y el brillo.
-  for (const a of v.actividad) {
-    const d = mapa.destinos.get(a.destinoId), b = lugarBot.get(a.bot), s = sitios.get(a.destinoId);
-    if (!d || !b || !s || Math.abs(b.gi - s.gi) !== 1) continue;
-    const p = puntos.get(`${d.id}|${d.etapas.findIndex((x) => a.etapa && clave(x.nombre) === clave(a.etapa))}`);
-    if (!p) continue;
-    if (movil) { // baja por el margen derecho para no tapar textos
-      const m = W - 7, fin = b.y - b.r;
-      if (b.gi < s.gi) continue;
-      const sale = p[2] ? `M${p[0]} ${p[1] + 17} v18 q0 8 8 8 H${m - 8} q8 0 8 8` : `M${p[0] + 17} ${p[1]} H${m - 8} q8 0 8 8`;
-      luz(`${sale} V${fin - 22} q0 8 -8 8 H${b.x + 8} q-8 0 -8 8 V${fin}`);
-    } else if (b.y > p[1]) luz(`M${b.x} ${b.y - b.r} C${b.x} ${p[1]} ${b.x + 200} ${p[1]} ${p[0] - 17} ${p[1]}`);
-    else luz(`M${b.x + b.r} ${b.y} C${cardX + 10} ${b.y} ${cardX - 80} ${s.y} ${cardX} ${s.y} H${cardX + cardW} C${cardX + cardW + 50} ${s.y} ${p[0] - 67} ${p[1]} ${p[0] - 17} ${p[1]}`);
-  }
   if (!movil) for (const d of visibles) for (const id of d.dependeDe) {
     const a = sitios.get(d.id), b = sitios.get(id);
     if (!a || !b) continue;
