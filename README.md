@@ -16,6 +16,10 @@ En el computador, sin publicar: `python3 -m http.server 8000 --bind 127.0.0.1` y
 
 Arrastra con el mouse o desliza dos dedos en el trackpad para moverte. Pellizca, o usa Ctrl/Cmd y la rueda, para acercar y alejar. **Ver todo** encuadra el mapa completo.
 
+## Versiones nuevas
+
+La página revisa cada minuto si se publicó una versión más nueva y se recarga sola. Espera si estás escribiendo o viendo el ejemplo.
+
 ## La clave
 
 Clave de GitHub de tipo *fine-grained*, solo para `mapa-datos`, con permiso **Contents: Read-only** y nada más. Si pierdes un equipo, bórrala en GitHub. Las páginas publicadas bajo el mismo `usuario.github.io` comparten el guardado del navegador: no publiques ahí páginas de otras personas.
