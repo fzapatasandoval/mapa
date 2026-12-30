@@ -85,6 +85,26 @@ async function ciclo() {
   setTimeout(() => { if (mio === turno) ciclo(); }, ejemplo ? 5000 : LECTURA_MS);
 }
 
+// ---------- Versión nueva de la página ----------
+// GitHub deja que el navegador guarde la página 10 minutos. Aquí se revisa si hay una publicación
+// más nueva y, cuando todos sus archivos ya llegaron, se recarga sola una vez.
+let revisandoVersion = false;
+async function buscarVersion() {
+  if (revisandoVersion || document.hidden || ejemplo || document.activeElement?.matches('input')) return;
+  revisandoVersion = true;
+  const fecha = (r) => (r.ok && Date.parse(r.headers.get('Last-Modified'))) || 0;
+  try {
+    const pagina = location.origin + location.pathname, limite = () => AbortSignal.timeout(20000);
+    const nueva = fecha(await fetch(pagina, { method: 'HEAD', cache: 'no-store', signal: limite() }));
+    if (!nueva || nueva <= Number(guardado.leer('version'))) return;
+    const archivos = new Set([pagina, ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin + '/') && /\.(js|css)$/.test(n))]);
+    const llegadas = await Promise.all([...archivos].map((u) => fetch(u, { cache: 'reload', signal: limite() }).then(async (r) => { await r.arrayBuffer(); return fecha(r); })));
+    if (llegadas.some((f) => f < nueva) || document.activeElement?.matches('input')) return;
+    if (guardado.poner('version', nueva)) location.reload();
+  } catch { /* sin conexión: se intenta en la próxima vuelta */ } finally { revisandoVersion = false; }
+}
+setInterval(buscarVersion, 60000);
+
 // ---------- Pantalla ----------
 let firma = '';
 function pintar() {
@@ -455,6 +475,8 @@ function ajustes() {
 
 addEventListener('hashchange', pintar);
 let espera; addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(pintar, 150); });
+document.addEventListener('visibilitychange', buscarVersion);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !ejemplo && conexion.llave) ciclo(); });
 $('ajustes').onclick = () => ir('ajustes');
 ciclo();
+buscarVersion();
