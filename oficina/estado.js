@@ -25,10 +25,7 @@ export function estadoOficina(cfg, mapa, v) {
   const bots = new Map();
   cfg.pisos.forEach((p, piso) => p.bots.forEach((nombre, puesto) => bots.set(clave(nombre), { k: clave(nombre), nombre, piso, puesto, estado: 'libre', texto: 'Sin avisos todavía', destinoId: null, ultimo: null })));
   const titulo = (id) => mapa.destinos.get(id)?.titulo || 'un proyecto sin nombre';
-  for (const d of mapa.destinos.values()) for (const e of d.historial) {
-    const b = e.bot && bots.get(clave(e.bot));
-    if (b) b.ultimo = Math.max(b.ultimo ?? 0, e.fecha);
-  }
+  for (const b of bots.values()) b.ultimo = mapa.ultimoPorBot.get(b.k) ?? null;
   const porProyecto = new Map();
   for (const a of v.paralelas) {
     const b = bots.get(a.bot);

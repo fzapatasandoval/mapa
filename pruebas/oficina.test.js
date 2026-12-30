@@ -21,18 +21,22 @@ test('estados: trabajando, por aprobar, libre y sin avisos', () => {
   assert.equal(de(r, 'Caro').texto, 'Sin avisos todavía');
   assert.equal(de(ver([ev('Ana', 'proyecto_nuevo', 'p'), ev('Ana', 'espera_aprobacion', 'p'), ev('Ana', 'trabajo_empezado', 'p')]), 'Ana').estado, 'trabajando');
 });
+test('avisar un trabajo sin proyecto también cuenta como aviso', () => {
+  const b = de(ver([ev('Caro', 'trabajo_empezado', null), ev('Caro', 'trabajo_terminado', null)], T0 + 90000), 'Caro');
+  assert.deepEqual([b.estado, b.texto], ['libre', 'Libre']);
+});
 test('reunión: ayudar a otro lo junta con el dueño; trabajar solo no es reunión', () => {
   const base = [ev('Ana', 'proyecto_nuevo', 'p')];
   assert.equal(ver([...base, ev('Ana', 'trabajo_empezado', 'p')]).reuniones.length, 0);
   const r = ver([...base, ev('Caro', 'trabajo_empezado', 'p')]);
   assert.deepEqual(r.reuniones[0].bots.sort(), ['ana', 'caro']); assert.equal(de(r, 'Ana').estado, 'libre');
-  assert.equal(ver([...base, ev('Caro', 'trabajo_empezado', 'p'), ev('Caro', 'trabajo_terminado', 'p')]).reuniones.length, 0);
+  assert.equal(ver([...base, ev('Caro', 'trabajo_empezado', 'p'), ev('Caro', 'trabajo_terminado', 'p')], T0 + 60000).reuniones.length, 0);
   assert.equal(ver([...base, ev('Caro', 'trabajo_empezado', 'p')], T0 + 3600000).reuniones.length, 0);
 });
 test('un bot puede estar en dos reuniones a la vez y cerrar solo una', () => {
   const l = [ev('Ana', 'proyecto_nuevo', 'p'), ev('Beto', 'proyecto_nuevo', 'q'), ev('Caro', 'trabajo_empezado', 'p'), ev('Caro', 'trabajo_empezado', 'q')];
   assert.equal(ver(l).reuniones.length, 2);
-  assert.deepEqual(ver([...l, ev('Caro', 'trabajo_terminado', 'p')]).reuniones.map((x) => x.id), ['q']);
+  assert.deepEqual(ver([...l, ev('Caro', 'trabajo_terminado', 'p')], T0 + 60000).reuniones.map((x) => x.id), ['q']);
 });
 test('salas: prefiere su piso, no se cambia de sala y sobran reuniones si no caben', () => {
   const r = (id, piso) => ({ id, piso });

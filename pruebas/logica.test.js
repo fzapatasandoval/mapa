@@ -43,7 +43,9 @@ test('brillo: empieza, termina, vence en una hora y puede no tener destino', () 
   const a = ev('trabajo_empezado', { destinoId: null });
   assert.equal(evaluar(armar(a), T0 + 1000).actividad[0].destinoId, null);
   assert.equal(evaluar(armar(a), T0 + 3600000).actividad.length, 0);
-  assert.equal(evaluar(armar(a, ev('trabajo_terminado', { bot: '@uno' })), T0).actividad.length, 0);
+  assert.equal(evaluar(armar(a, ev('trabajo_terminado', { bot: '@uno' })), T0 + 60000).actividad.length, 0);
+  assert.equal(evaluar(armar(a, ev('trabajo_terminado')), T0 + 40000).actividad.length, 1, 'uno corto se alcanza a ver');
+  assert.equal(evaluar(armar(a, ev('trabajo_terminado', { fecha: '2026-12-29T12:05:00-03:00' })), T0 + 300000).actividad.length, 0, 'uno largo se apaga al terminar');
   assert.equal(armar(a).destinos.size, 0);
 });
 test('etapas: cadena, paralelas y ciclo ignorado', () => {

@@ -1,6 +1,8 @@
 // Convierte el registro de avisos (eventos.jsonl) en el mapa. Sin pantalla ni red: se prueba solo.
 const DIA = 86400000;
 export const MINUTOS_BRILLO = 60;
+// Un trabajo muy corto sigue a la vista este tiempo desde que empezó; si no, nadie alcanza a verlo.
+const BRILLO_MINIMO = 60000;
 
 const TIPOS = new Set(['idea_nueva', 'proyecto_nuevo', 'etapa_nueva', 'etapa_empezada', 'etapa_terminada',
   'decision', 'espera_aprobacion', 'espera_a_alguien', 'trabajo_empezado', 'trabajo_terminado',
@@ -51,24 +53,25 @@ function crearDestino(e, clase) {
 
 /** Aplica los avisos en el orden del archivo. */
 export function construirMapa(eventos) {
-  const destinos = new Map(), bots = new Map(), actividad = new Map(), paralelas = new Map();
+  const destinos = new Map(), bots = new Map(), actividad = new Map(), paralelas = new Map(), ultimoPorBot = new Map();
   let ultimoAviso = null;
   for (const e of eventos) {
     ultimoAviso = Math.max(ultimoAviso ?? e.fecha, e.fecha);
     const cb = e.bot ? clave(e.bot) : null;
     if (cb && !bots.has(cb)) bots.set(cb, e.bot);
+    if (cb) ultimoPorBot.set(cb, Math.max(ultimoPorBot.get(cb) ?? 0, e.fecha));
 
     // Todo lo que cada bot tiene abierto a la vez (la oficina lo muestra con fantasmas).
     const par = `${cb}|${e.destinoId}`;
-    if (e.tipo === 'trabajo_empezado' && cb) paralelas.set(par, { bot: cb, destinoId: e.destinoId, etapa: e.etapa, fecha: e.fecha, texto: e.texto });
-    else if (e.tipo === 'trabajo_terminado' && cb) { for (const [k, a] of paralelas) if (a.bot === cb && (!e.destinoId || !a.destinoId || a.destinoId === e.destinoId)) paralelas.delete(k); }
+    if (e.tipo === 'trabajo_empezado' && cb) paralelas.set(par, { bot: cb, destinoId: e.destinoId, etapa: e.etapa, inicio: e.fecha, fecha: e.fecha, fin: null, texto: e.texto });
+    else if (e.tipo === 'trabajo_terminado' && cb) { for (const a of paralelas.values()) if (!a.fin && a.bot === cb && (!e.destinoId || !a.destinoId || a.destinoId === e.destinoId)) a.fin = e.fecha; }
     else if (cb && paralelas.has(par)) paralelas.get(par).fecha = e.fecha;
 
     if (e.tipo === 'trabajo_empezado' && cb) {
-      actividad.set(cb, { bot: cb, destinoId: e.destinoId, etapa: e.etapa, fecha: e.fecha, texto: e.texto });
+      actividad.set(cb, { bot: cb, destinoId: e.destinoId, etapa: e.etapa, inicio: e.fecha, fecha: e.fecha, fin: null, texto: e.texto });
     } else if (e.tipo === 'trabajo_terminado' && cb) {
       const a = actividad.get(cb);
-      if (a && (!e.destinoId || !a.destinoId || a.destinoId === e.destinoId)) actividad.delete(cb);
+      if (a && !a.fin && (!e.destinoId || !a.destinoId || a.destinoId === e.destinoId)) a.fin = e.fecha;
     } else if (cb && actividad.get(cb)?.destinoId === e.destinoId) {
       actividad.get(cb).fecha = e.fecha;
     }
@@ -129,7 +132,7 @@ export function construirMapa(eventos) {
     }
     if (/^(etapa_|decision|espera_)/.test(e.tipo) && ['pausado', 'aparcada'].includes(d.situacion)) d.situacion = 'activo';
   }
-  return { destinos, bots, actividad: [...actividad.values()], paralelas: [...paralelas.values()], ultimoAviso };
+  return { destinos, bots, actividad: [...actividad.values()], paralelas: [...paralelas.values()], ultimoPorBot, ultimoAviso };
 }
 
 /** Lo que depende de la hora: días, estancados, seguimientos y brillo. */
@@ -157,7 +160,7 @@ export function evaluar(mapa, ahora, { diasEstancado = 5, diasSeguimiento = 2 } 
     }
     if (v.estancado) estancados.push({ d, w: null });
   }
-  const vigente = (a) => ahora - a.fecha < MINUTOS_BRILLO * 60000;
+  const vigente = (a) => ahora < (a.fin ? Math.max(a.fin, a.inicio + BRILLO_MINIMO) : a.fecha + MINUTOS_BRILLO * 60000);
   return { porId, aprobar, estancados, seguimiento, actividad: mapa.actividad.filter(vigente), paralelas: mapa.paralelas.filter(vigente) };
 }
 
