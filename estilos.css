@@ -72,6 +72,13 @@ input{padding:12px;border:1.5px solid #8B96A6;border-radius:9px;background:#fff;
 .figura .circulo{background:none!important;width:88px;height:84px;animation:none!important;box-shadow:none!important}
 .lienzo .figura svg{position:static;width:100%;height:100%}
 .figura.activo .circulo{filter:drop-shadow(0 0 10px #4f86ff) drop-shadow(0 0 22px #4f86ffaa)}
+.cola{position:absolute;display:flex;z-index:1}
+.ayuda{flex:none;opacity:.32;display:grid;place-items:center;margin-right:-13px}
+.lienzo .ayuda svg{position:static;width:100%;height:100%}
+.ayuda.letra{border-radius:50%;background:#27344A;color:#fff;font-weight:700;font-size:15px}
+.ayuda.ahora{opacity:.72;filter:drop-shadow(0 0 5px #4f86ff) drop-shadow(0 0 11px #4f86ff);animation:flotar 2.4s ease-in-out infinite;z-index:1}
+.ayuda.mas{opacity:1;color:var(--suave);font-size:13px;font-weight:600;margin-left:17px}
+@keyframes flotar{50%{transform:translateY(-4px)}}
 .libre{overflow:hidden}
 .libre #principal{height:100dvh;padding-bottom:0;display:flex;flex-direction:column}
 .libre #mapa{flex:1;min-height:0;margin:0 -28px;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
