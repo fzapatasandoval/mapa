@@ -67,7 +67,7 @@ function sala(x, z, w, d, tipo = 2) { // sala de reunión con mesa ovalada
   return { letrero, w: w * .8, puestos: [[-1, -1], [1, -1], [0, -1], [-1, 1], [1, 1], [0, 1]].map(([a, b]) => [x + a * w * .25, z + b * d * .3]) };
 }
 // ---------- Bots ----------
-const COL = { azul: '#3F82F2', cafe: '#9A6E42', rosado: '#E8489A', naranjo: '#EE7331', rojo: '#E64146', verde: '#57BE76', negro: '#23262E', gris: '#8C99AD', marino: '#2B4279', violeta: '#8B6CF0', turquesa: '#1FA3B3' };
+const COL = { azul: '#3F82F2', cafe: '#9A6E42', rosado: '#E8489A', naranjo: '#EE7331', rojo: '#E64146', verde: '#57BE76', negro: '#23262E', gris: '#8E8E90', ambar: '#E8983A', marino: '#2B4279', violeta: '#8B6CF0', turquesa: '#1FA3B3' };
 const esf = (l) => l.map(([x, y, z, r]) => { const g = new T.SphereGeometry(r, 40, 28); g.translate(x, y, z); return g; });
 const FORMA = {
   nube: () => esf([[-.12, .98, 0, .55], [.27, 1.12, 0, .42], [.48, .78, 0, .42], [-.35, .55, 0, .43], [.1, .5, 0, .42]]),
@@ -76,9 +76,11 @@ const FORMA = {
   circulo: () => esf([[0, .7, 0, .68]]),
   flor: () => esf([[0, .74, 0, .48], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(i * Math.PI / 3 + .3) * .45, .74 + Math.sin(i * Math.PI / 3 + .3) * .45, 0, .3])]),
   hexagono: () => { const s = new T.Shape(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .28; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * .58, Math.sin(a) * .58); } const g = new T.ExtrudeGeometry(s, { depth: .5, bevelSize: .16, bevelThickness: .2, bevelSegments: 8 }); g.translate(0, .76, -.25); return [g]; },
+  ovalo: () => { const g = new T.SphereGeometry(.68, 40, 28); g.scale(1.08, .93, .98); g.rotateZ(.5); g.translate(0, .68, 0); return [g]; },
+  pastilla: () => { const g = new T.CapsuleGeometry(.5, .45, 12, 32); g.rotateZ(Math.PI / 2 + .23); g.translate(0, .64, 0); return [g]; },
   capsula: () => { const g = new T.CapsuleGeometry(.5, .5, 12, 32); g.translate(0, .77, 0); return [g]; },
 };
-const FRENTE = { nube: [.27, .98, .43], cuadrado: [.08, .84, .51], triangulo: [0, .62, .6], circulo: [.08, .84, .67], flor: [.05, .84, .49], hexagono: [.06, .84, .46], capsula: [.04, 1, .5] };
+const FRENTE = { nube: [.27, .98, .43], cuadrado: [.08, .84, .51], triangulo: [0, .62, .6], circulo: [.08, .84, .67], ovalo: [.1, .82, .66], pastilla: [.12, .76, .5], flor: [.05, .84, .49], hexagono: [.06, .84, .46], capsula: [.04, 1, .5] };
 const FORMAS_LISTAS = new Map();
 const halo = lienzo(256, 256, (g) => { const q = g.createRadialGradient(128, 128, 20, 128, 128, 128); q.addColorStop(0, '#fff'); q.addColorStop(.45, '#ffffffaa'); q.addColorStop(1, '#ffffff00'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); });
 export const LUZ = { trabajando: '#2563EB', aprobar: '#8B2FC9' };
@@ -89,6 +91,7 @@ export function crearBot({ figura, provisorio = 0, fantasma = false, jefe = fals
   const raiz = new T.Group(), cuerpo = new T.Group(); raiz.add(cuerpo);
   let [forma, color] = figura || ['capsula', jefe ? 'marino' : ['violeta', 'turquesa', 'gris'][provisorio % 3]];
   const estrella = forma === 'coordinador'; if (estrella) forma = 'nube';
+  if (!FORMA[forma]) forma = 'capsula';
   if (!FORMAS_LISTAS.has(forma)) FORMAS_LISTAS.set(forma, FORMA[forma]());
   const piel = new T.MeshStandardMaterial({ color: COL[color], roughness: .42, transparent: fantasma, opacity: 1 });
   const tapa = new T.MeshBasicMaterial({ colorWrite: false }), ojo = new T.MeshBasicMaterial({ color: '#fff', transparent: fantasma });

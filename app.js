@@ -1,6 +1,6 @@
 import { leerEventos, construirMapa, evaluar, resumirEtapas, conexiones, clave } from './logica.js';
 import { eventosEjemplo } from './ejemplo.js';
-import { leerFiguras, dibujarFigura } from './figuras.js';
+import { leerFiguras, leerElenco, dibujarFigura } from './figuras.js';
 import { guardado, dueno, pedir, vigilarVersion } from './comun.js';
 import { armarHistorial } from './historial.js';
 import { crearHistorial } from './panel-historial.js';
@@ -14,7 +14,7 @@ let plegados = new Set();
 try { plegados = new Set(JSON.parse(guardado.leer('plegados') || '[]')); } catch { /* se parte sin plegar */ }
 
 let datosHistorial = null, eventosLeidos = [], versionHistorial = 0, mapa = null, problemas = [], etag = null, ultimaLectura = 0, error = '', ejemplo = false, paso = 0;
-let conocidos = null, turno = 0, figuras = leerFiguras('', clave), faltanFiguras = true;
+let conocidos = null, turno = 0, figuras = leerFiguras('', clave), elenco = leerElenco('', clave), faltanFiguras = true;
 
 const ESTADOS = { hecha: 'Hecha', en_curso: 'En curso', esperando: 'Espera a otro', esperando_aprobacion: 'Por aprobar', pendiente: 'Pendiente' };
 const DIBUJO = { hecha: 'M4 10l4 5 8-10', en_curso: 'M7 5l8 5-8 5z', esperando: 'M10 3v7l5 3', esperando_aprobacion: 'M10 3v9M10 15v2.5', pendiente: '' };
@@ -63,7 +63,7 @@ async function ciclo() {
         // Los dibujos son opcionales: si fallan, el mapa sigue con los que ya tenía.
         const f = await pedir(conexion.repo, conexion.llave, null, 'figuras.json').catch(() => null);
         if (mio !== turno) return;
-        if (f) figuras = leerFiguras(f.texto, clave);
+        if (f) { figuras = leerFiguras(f.texto, clave); elenco = leerElenco(f.texto, clave); }
         faltanFiguras = false;
       }
       ultimaLectura = Date.now(); error = '';
@@ -94,7 +94,7 @@ function pintar() {
   const v = evaluar(mapa, Date.now(), { diasEstancado });
   if (!ejemplo && Date.now() - ultimaLectura > SIN_LECTURA_MS) v.actividad = [];
   // Solo se redibuja si algo cambió: así no salta la pantalla ni se pierde el foco.
-  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado, [...figuras], versionHistorial, new Date().toDateString()]);
+  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado, [...figuras], elenco.visibles, [...elenco.ocultos], versionHistorial, new Date().toDateString()]);
   if (nueva === firma) return;
   firma = nueva;
   resumen(v);
@@ -115,11 +115,15 @@ function resumen(v) {
 function dibujar(v) {
   const cont = $('mapa');
   const visibles = [...mapa.destinos.values()].filter((d) => d.situacion === 'activo');
-  const grupos = [...mapa.bots].map(([k, nombre]) => ({ k, nombre, items: visibles.filter((d) => d.bot && clave(d.bot) === k) }))
-    .filter((g) => g.items.length || v.actividad.some((a) => a.bot === g.k));
+  const todos = [...mapa.bots].filter(([k]) => !elenco.ocultos.has(k)).map(([k, nombre]) => ({ k, nombre, items: visibles.filter((d) => d.bot && clave(d.bot) === k) }));
+  const grupos = todos.filter((g) => g.items.length);
+  // Los bots sin proyectos ni ideas van juntos al final: primero los de figuras.json y después los nuevos que ya avisaron.
+  const banca = new Map((ejemplo ? [] : elenco.visibles).map((nombre) => [clave(nombre), nombre]));
+  for (const g of todos) if (!banca.has(g.k)) banca.set(g.k, g.nombre);
+  for (const g of grupos) banca.delete(g.k);
   const sueltas = visibles.filter((d) => !d.bot);
   if (sueltas.length) grupos.push({ k: '', nombre: sueltas.every((d) => d.clase === 'idea') ? 'Ideas sin bot' : 'Sin bot', items: sueltas });
-  if (!grupos.length) { document.body.classList.remove('libre'); cont.replaceChildren(el('p', { clase: 'rotulo vacio' }, 'Todavía no hay nada. Cuéntale una idea a un bot y aparecerá aquí.')); return; }
+  if (!grupos.length && !banca.size) { document.body.classList.remove('libre'); cont.replaceChildren(el('p', { clase: 'rotulo vacio' }, 'Todavía no hay nada. Cuéntale una idea a un bot y aparecerá aquí.')); return; }
   grupos.forEach((g) => g.items.sort((a, b) => (a.clase === 'idea') - (b.clase === 'idea')));
 
   const movil = innerWidth < 820, W = cont.clientWidth, S = svg('svg', { 'aria-hidden': 'true' });
@@ -258,6 +262,18 @@ function dibujar(v) {
     return y0 + orden.length * 30;
   }
 
+  if (banca.size) {
+    const x0 = movil ? 8 : 6, celda = movil ? (W - 16) / 3 : 160, porFila = movil ? 3 : 6;
+    lienzo.append(el('span', { clase: 'rotulo banca-titulo', css: { left: movil ? 16 : 28, top: y } }, 'Sin proyectos activos'));
+    y += 38;
+    [...banca].forEach(([k, nombre], i) => {
+      const act = v.actividad.find((a) => a.bot === k), foco = act && mapa.destinos.get(act.destinoId), figura = figuras.get(k);
+      lienzo.append(el('div', { clase: `rotulo bot banca${figura ? ' figura' : ''}${act ? ' activo' : ''}`, css: { left: x0 + (i % porFila) * celda, top: y + Math.floor(i / porFila) * 142, width: celda } },
+        el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase()), el('span', { clase: 'dos' }, nombre), act ? el('span', { clase: 'sub dos' }, `Trabajando${foco ? ` en ${foco.titulo}` : ''}`) : null));
+    });
+    y += Math.ceil(banca.size / porFila) * 142 + 10;
+    if (!movil) ancho = Math.max(ancho, x0 + Math.min(banca.size, porFila) * celda + 20);
+  }
   if (!movil) for (const d of visibles) for (const id of d.dependeDe) {
     const a = sitios.get(d.id), b = sitios.get(id);
     if (!a || !b) continue;

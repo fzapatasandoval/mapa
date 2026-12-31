@@ -1,6 +1,6 @@
 // Dibujos de los bots. Qué dibujo usa cada uno se lee de figuras.json, en el repositorio privado.
 const FONDO = '#F5F7FA';
-const COLORES = { azul: '#4184F4', cafe: '#996E42', rosado: '#E54896', naranjo: '#EC7332', rojo: '#E74347', verde: '#59BE77', negro: '#000000' };
+const COLORES = { azul: '#4184F4', cafe: '#996E42', rosado: '#E54896', naranjo: '#EC7332', rojo: '#E74347', verde: '#59BE77', negro: '#000000', ambar: '#E8983A', gris: '#959595' };
 const circulos = (...l) => l.map(([cx, cy, r]) => ['circle', { cx, cy, r }]);
 const NUBE = circulos([385, 278, 205], [512, 220, 148], [605, 325, 152], [320, 426, 147], [460, 440, 132]);
 const OJOS_NUBE = [['M460 218L498 292', 58], ['M582 186L617 260', 58]];
@@ -10,6 +10,8 @@ const FORMAS = {
   circulo: { caja: '31 30 322 322', cuerpo: circulos([192, 191, 151]), ojos: [['M190 120L222 165', 31], ['M256 84Q284 102 297 137', 17]] },
   flor: { caja: '20 24 345 334', cuerpo: circulos([156, 98, 64], [248, 122, 63], [284, 208, 70], [228, 282, 67], [134, 262, 62], [100, 172, 70], [190, 190, 95]), ojos: [['M188 170L209 208', 28], ['M244 155L265 193', 28]] },
   hexagono: { caja: '22 26 340 330', cuerpo: [['path', { d: 'M150 67L268 98L320 211L232 316L118 284L63 171Z', 'stroke-width': 60, 'stroke-linejoin': 'round' }]], ojos: [['M168 170L194 218', 31], ['M252 147L278 195', 31]] },
+  ovalo: { caja: '36 34 334 316', cuerpo: [['ellipse', { cx: 203, cy: 192, rx: 160, ry: 137, transform: 'rotate(-30 203 192)' }]], ojos: [['M221 131L244 176', 30], ['M288 105L313 164', 18]] },
+  pastilla: { caja: '24 34 356 314', cuerpo: [['path', { d: 'M153 202L250 180', 'stroke-width': 236, 'stroke-linecap': 'round' }]], ojos: [['M192 133L216 181', 27], ['M277 109L303 158', 27]] },
   nube: { caja: '165 47 600 550', cuerpo: NUBE, ojos: OJOS_NUBE },
   coordinador: { caja: '165 62 600 560', cuerpo: NUBE, ojos: OJOS_NUBE, estrella: true },
 };
@@ -24,6 +26,16 @@ export function leerFiguras(texto, clave) {
     if (Array.isArray(v) && Object.hasOwn(FORMAS, v[0]) && Object.hasOwn(COLORES, v[1])) r.set(clave(bot), [v[0], v[1]]);
   }
   return r;
+}
+
+/** Bots que se muestran siempre, en el orden del archivo, y los marcados como "oculto". */
+export function leerElenco(texto, clave) {
+  const visibles = [], ocultos = new Set();
+  let datos;
+  try { datos = JSON.parse(texto); } catch { return { visibles, ocultos }; }
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return { visibles, ocultos };
+  for (const [bot, v] of Object.entries(datos)) v === 'oculto' ? ocultos.add(clave(bot)) : visibles.push(bot.trim());
+  return { visibles, ocultos };
 }
 
 export function dibujarFigura([forma, color], svg) {
