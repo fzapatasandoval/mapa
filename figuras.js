@@ -39,7 +39,7 @@ export function leerElenco(texto, clave) {
 }
 
 export function dibujarFigura([forma, color], svg) {
-  const f = FORMAS[forma], c = COLORES[color], s = svg('svg', { viewBox: f.caja, 'aria-hidden': 'true' });
+  const f = FORMAS[forma], c = COLORES[color], s = svg('svg', { viewBox: f.caja, 'aria-hidden': 'true', class: `f-${color}` });
   for (const [t, a] of f.cuerpo) s.append(svg(t, { fill: c, stroke: a['stroke-width'] ? c : 'none', ...a }));
   for (const [d, w] of f.ojos) s.append(svg('path', { d, fill: 'none', stroke: FONDO, 'stroke-width': w, 'stroke-linecap': 'round' }));
   if (f.estrella) {

@@ -3,27 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#F5F7FA">
-<title>Mi mapa</title>
+<meta name="theme-color" content="#080808">
+<title>Sala de control</title>
 <link rel="icon" href="icono.svg">
-<link rel="stylesheet" href="estilos.css">
+<link rel="preload" href="letras/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="historial.css">
+<link rel="stylesheet" href="estilos.css">
+<link rel="stylesheet" href="sala.css">
 </head>
 <body>
-<main id="principal">
+<nav id="menu" aria-label="Vistas" hidden>
+  <a href="#">Bots</a>
+  <a href="#proyectos">Proyectos</a>
+  <a href="#mapa">Mapa</a>
+  <a href="#historial">Historial</a>
+  <a href="#ajustes">Ajustes</a>
+</nav>
+<div id="principal">
   <header>
-    <h1>Mi mapa</h1>
-    <p id="estado" role="status"></p>
-    <button id="ver-historial" class="enlace fuerte" type="button">Historial</button>
-    <button id="ajustes" class="enlace" type="button">Ajustes</button>
+    <h1 id="titulo">Sala de control</h1>
+    <div id="cifras"></div>
+    <div id="reloj"><span id="hora" class="num"></span><p id="fecha"></p></div>
   </header>
+  <p id="estado" role="status" hidden></p>
   <p id="aviso" hidden></p>
-  <nav id="resumen" aria-label="Lo que necesita tu atención"></nav>
-  <div id="mapa"></div>
-</main>
+  <main id="vista"><div id="sala"></div><div id="mapa" hidden></div></main>
+</div>
 <aside id="panel" hidden></aside>
 <script type="module" src="app.js"></script>
 </body>
