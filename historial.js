@@ -2,7 +2,7 @@
 import { clave, MINUTOS_BRILLO } from './logica.js';
 
 // Avisos con la misma hora exacta que cuentan como carga inicial, y cuánto puede tardar un bot en partir tras un encargo.
-const CARGA = 5, MARGEN = 60000, ESPERA = 600000, DOS_DIAS = 172800000;
+const CARGA = 5, MARGEN = 60000, ESPERA = 600000, DOS_DIAS = 172800000, PAUSA = 10800000;
 export const diaDe = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export const sumarDias = (dia, n) => { const d = new Date(dia); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 
@@ -17,7 +17,7 @@ export function armarHistorial(eventos, destinos, ahora = Date.now()) {
   for (const e of eventos) juntos.set(e.fecha, (juntos.get(e.fecha) || 0) + 1);
   const deCarga = (e) => juntos.get(e.fecha) >= CARGA;
   const abiertos = new Map(), trabajos = [], logros = [], previas = [], sinCierre = [];
-  const trabajo = (ini, fin) => ({ desde: Math.min(ini?.fecha ?? fin.fecha, fin?.fecha ?? ini.fecha), hasta: fin?.fecha ?? ahora, abierto: !fin, conInicio: !!ini, bot: (fin || ini).bot, k: clave((fin || ini).bot), pedidoPor: clave(ini?.pedidoPor || fin?.pedidoPor || ''), destinoId: fin?.destinoId || ini?.destinoId || null, texto: fin?.texto || ini?.texto || 'Trabajo terminado', padre: null });
+  const trabajo = (ini, fin) => ({ desde: Math.min(ini?.fecha ?? fin.fecha, fin?.fecha ?? ini.fecha), hasta: fin?.fecha ?? ahora, abierto: !fin, conInicio: !!ini, bot: (fin || ini).bot, k: clave((fin || ini).bot), pedidoPor: clave(ini?.pedidoPor || fin?.pedidoPor || ''), destinoId: fin?.destinoId || ini?.destinoId || null, texto: fin?.texto || ini?.texto || (fin ? 'Trabajo terminado' : 'Trabajando'), padre: null });
   const sinAviso = (a) => sinCierre.push({ t: a.fecha, bot: a.bot, texto: a.texto, destinoId: a.destinoId });
   for (const e of eventos) {
     const de = `${clave(e.bot)}|`, k = de + e.destinoId;
@@ -66,9 +66,20 @@ export function armarHistorial(eventos, destinos, ahora = Date.now()) {
   }
   return {
     tareas: tareas.sort((a, b) => b.hasta - a.hasta), enCurso: enCurso.map((t) => ({ t: t.desde, bot: t.bot, bots: t.bot ? [t.bot] : [] })), sinCierre,
-    tramos: trabajos.map((j) => ({ k: j.k, desde: j.desde, hasta: j.hasta, abierto: j.abierto, conInicio: j.conInicio })),
+    tramos: tramosDe(trabajos, eventos),
     previas: previas.map((e) => ({ t: e.fecha, bot: e.bot, bots: e.bot ? [e.bot] : [], destinoId: e.destinoId, proyecto: destinos.get(e.destinoId)?.titulo || null, texto: e.etapa || 'Proyecto terminado' })),
   };
+}
+
+/** Los trabajos para la línea de tiempo. Si el bot pasó más de 3 horas sin avisar nada, ese hueco es una pausa y no se dibuja. */
+function tramosDe(trabajos, eventos) {
+  const avisos = new Map();
+  for (const e of eventos) if (e.bot) { const k = clave(e.bot); avisos.has(k) ? avisos.get(k).push(e.fecha) : avisos.set(k, [e.fecha]); }
+  return trabajos.flatMap((j) => {
+    const partes = [[j.desde, j.desde]];
+    for (const t of [...(avisos.get(j.k) || []).filter((t) => t > j.desde && t < j.hasta).sort((a, b) => a - b), j.hasta]) t - partes.at(-1)[1] > PAUSA ? partes.push([t, t]) : (partes.at(-1)[1] = t);
+    return partes.map(([desde, hasta], i) => ({ k: j.k, desde, hasta, abierto: j.abierto && i === partes.length - 1, inicio: j.conInicio ? j.desde : null, fin: j.abierto ? null : j.hasta, entero: partes.length === 1 && j.conInicio, texto: j.texto, destinoId: j.destinoId }));
+  });
 }
 
 /** Primer día y último (sin incluir) del periodo que contiene a `ancla`. La semana parte el lunes. */
