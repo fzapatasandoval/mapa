@@ -2,7 +2,7 @@
 import { clave } from './logica.js';
 import { dibujarFigura } from './figuras.js';
 import { diaDe, sumarDias } from './historial.js';
-import { el, svg, hora, inicial, nombreCorto, cronometro, duracionCorta, libreDesde, reparto, escalaDia } from './piezas.js';
+import { el, svg, corta, hora, inicial, nombreCorto, cronometro, duracionCorta, libreDesde, reparto, escalaDia } from './piezas.js';
 
 const ESTADO = { en_curso: ['En curso', 'celeste'], esperando_aprobacion: ['Te espera', 'morado'], esperando: ['Espera a otro', 'suave'] };
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -104,11 +104,66 @@ export function lineaDelDia(c, caja, dia) {
   const ancho = Math.max(200, caja.clientWidth - 200), px = (t) => (pct(t) / 100) * ancho;
   const s = caja.querySelector('.rueda')?.scrollTop || 0;
   const guias = el('div', { clase: 'guias' }, ...marcas.filter((t) => !esHoy || px(b) - px(t) > 52).map((t) => el('span', { css: { left: `${pct(t)}%` } }, el('span', { clase: 'num' }, t === fin ? '24:00' : hora(t)))), esHoy ? el('span', { clase: 'ya', css: { left: '100%' } }, el('span', {}, 'Ahora')) : null);
+  const barras = new Map(); // cada barra con su trabajo y su bot, para el recuadro
   const dibujada = el('div', { clase: 'rueda pistas' }, ...filas.map(({ nombre, l }) => el('div', { clase: 'pista' }, el('span', { clase: 'quien' }, cara(c, nombre), el('span', { clase: 'linea' }, nombreCorto(nombre))),
     el('div', { clase: 'barra-dia' }, ...l.flatMap((t, i) => {
       const x = px(t.desde), w = Math.max(7, px(t.hasta) - x), libreDer = (l[i + 1] ? px(l[i + 1].desde) : ancho) - x - w;
-      return [el('u', { clase: t.abierto ? 'viva' : '', title: `${hora(t.desde)}${t.abierto ? ', trabajando ahora' : t.conInicio ? `, ${duracionCorta(t.hasta - t.desde)}` : ''}`, css: { left: Math.min(x, ancho - w), width: w } }), !t.abierto && t.conInicio && libreDer > 62 ? el('em', { clase: 'num', css: { left: x + w + 8 } }, duracionCorta(t.hasta - t.desde)) : null];
+      const u = el('button', { type: 'button', clase: t.abierto ? 'viva' : '', 'aria-label': `${nombre}, ${t.texto}, ${horario(t)}`, css: { left: Math.min(x, ancho - w), width: w } });
+      barras.set(u, { t, nombre });
+      return [u, !t.abierto && t.entero && libreDer > 62 ? el('em', { clase: 'num', css: { left: x + w + 8 } }, duracionCorta(t.hasta - t.desde)) : null];
     }).filter(Boolean)))));
-  caja.replaceChildren(el('h2', {}, dia === hoy ? 'Hoy' : dia === sumarDias(hoy, -1) ? 'Ayer' : new Date(dia).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })), el('div', { clase: 'lienzo-dia' }, guias, dibujada));
+  const titulo = dia === hoy ? 'Hoy' : dia === sumarDias(hoy, -1) ? 'Ayer' : new Date(dia).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' });
+  const enFoco = barrasDe(caja).find((u) => u === document.activeElement), idFoco = enFoco && caja.barras.get(enFoco).t;
+  caja.replaceChildren(el('h2', {}, titulo), el('div', { clase: 'lienzo-dia' }, guias, dibujada));
   dibujada.scrollTop = s;
+  caja.barras = barras; caja.datos = c;
+  if (!caja.escucha) escuchar(caja);
+  // Llegaron datos mientras se miraba una barra: el recuadro sigue en la misma.
+  const misma = (id) => id && [...barras].find(([, b]) => b.t.k === id.k && b.t.desde === id.desde && b.t.destinoId === id.destinoId)?.[0];
+  misma(idFoco)?.focus({ preventScroll: true });
+  mostrarGlobo(caja, misma(caja.mirando));
+}
+const barrasDe = (caja) => [...(caja.barras?.keys() || [])];
+const fechaHora = (t, otra) => (t < diaDe(otra) ? `${corta(t)}, ` : '') + hora(t);
+const horario = (t) => (t.fin == null ? `desde ${t.inicio < diaDe(Date.now()) ? 'el ' : 'las '}${fechaHora(t.inicio, Date.now())}` : t.inicio == null ? `terminó a las ${hora(t.fin)}` : hora(t.inicio) === hora(t.fin) && t.fin - t.inicio < 60000 ? `a las ${hora(t.fin)}` : t.inicio < diaDe(t.fin) ? `${corta(t.inicio)}, ${hora(t.inicio)} a ${corta(t.fin)}, ${hora(t.fin)}` : `${hora(t.inicio)} a ${hora(t.fin)}`);
+
+/** Muestra qué trabajo es la barra `u`. Sin barra, lo esconde. */
+function mostrarGlobo(caja, u) {
+  caja.querySelector('.globo')?.remove(); caja.querySelector('.sobre')?.classList.remove('sobre');
+  const b = u && caja.barras.get(u);
+  caja.mirando = b ? b.t : null;
+  if (!b) return;
+  const { t, nombre } = b, proyecto = caja.datos.mapa.destinos.get(t.destinoId)?.titulo, texto = horario(t);
+  u.classList.add('sobre');
+  const g = el('div', { clase: 'globo', role: 'status' }, el('div', { clase: 'bot-globo' }, cara(caja.datos, nombre), el('b', {}, nombre)), el('p', { clase: 'que-globo' }, t.texto), proyecto ? el('p', { clase: 'suave' }, proyecto) : null,
+    el('div', { clase: 'num hora-globo' }, el('span', {}, texto.charAt(0).toUpperCase() + texto.slice(1)), t.fin == null ? corre(t.inicio) : t.inicio == null ? null : el('span', {}, duracionCorta(t.fin - t.inicio))));
+  caja.append(g);
+  // Debajo de la barra; si no cabe, encima. Siempre dentro de la pantalla.
+  const r = u.getBoundingClientRect(), centro = r.width > 60 && caja.puntero ? Math.min(r.right - 8, Math.max(r.left + 8, caja.puntero)) : r.left + Math.min(r.width, 60) / 2;
+  const izq = Math.max(12, Math.min(centro - 46, innerWidth - g.offsetWidth - 12)), abajo = r.bottom + 13 + g.offsetHeight < innerHeight - 8;
+  g.classList.toggle('arriba', !abajo);
+  Object.assign(g.style, { left: `${izq}px`, top: `${abajo ? r.bottom + 13 : Math.max(8, r.top - 13 - g.offsetHeight)}px` });
+  g.style.setProperty('--x', `${centro - izq - 5}px`);
+}
+function escuchar(caja) {
+  caja.escucha = true;
+  // Las barras son delgadas: basta con pasar cerca, en la misma fila.
+  const cerca = (e) => {
+    let mejor = null, d = 9;
+    for (const u of barrasDe(caja)) {
+      const r = u.getBoundingClientRect();
+      if (e.clientY < r.top - 8 || e.clientY > r.bottom + 8) continue;
+      const x = Math.max(r.left - e.clientX, e.clientX - r.right, 0);
+      if (x < d || (x === d && mejor && caja.barras.get(u).t.abierto)) { mejor = u; d = x; }
+    }
+    return mejor;
+  };
+  const mirar = (e) => { const u = cerca(e); caja.puntero = e.clientX; if ((u ? caja.barras.get(u).t : null) !== caja.mirando) mostrarGlobo(caja, u); };
+  caja.addEventListener('pointermove', mirar);
+  caja.addEventListener('pointerdown', mirar);
+  caja.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mostrarGlobo(caja, null); });
+  caja.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible') && caja.barras.has(e.target)) { caja.puntero = 0; mostrarGlobo(caja, e.target); } });
+  caja.addEventListener('focusout', () => { if (caja.isConnected && !caja.matches(':hover')) mostrarGlobo(caja, null); });
+  caja.addEventListener('keydown', (e) => { if (e.key === 'Escape') mostrarGlobo(caja, null); });
+  caja.addEventListener('scroll', () => mostrarGlobo(caja, null), true);
 }

@@ -37,5 +37,11 @@ test('línea de tiempo: hoy termina ahora; otro día no se sale de sus 24 horas'
 test('el historial entrega cada tramo de trabajo con su bot', () => {
   const l = (m, bot, tipo) => ({ fecha: AHORA - m * MIN, bot, tipo, destinoId: null, texto: 't' });
   const h = armarHistorial([l(20, 'Uno', 'trabajo_empezado'), l(15, 'Uno', 'trabajo_terminado'), l(3, 'Dos', 'trabajo_empezado')], new Map(), AHORA);
-  assert.deepEqual(h.tramos.map((t) => [t.k, (t.hasta - t.desde) / MIN, t.abierto]), [['uno', 5, false], ['dos', 3, true]]);
+  assert.deepEqual(h.tramos.map((t) => [t.k, (t.hasta - t.desde) / MIN, t.abierto, t.texto]), [['uno', 5, false, 't'], ['dos', 3, true, 't']]);
+});
+test('una pausa larga no se dibuja como trabajo seguido', () => {
+  const l = (m, tipo) => ({ fecha: AHORA - m * MIN, bot: 'Uno', tipo, destinoId: 'p', texto: 't' });
+  const de = (...e) => armarHistorial(e, new Map(), AHORA).tramos.map((t) => [(AHORA - t.desde) / MIN, (AHORA - t.hasta) / MIN, t.entero, (t.fin - t.inicio) / MIN]);
+  assert.deepEqual(de(l(1400, 'trabajo_empezado'), l(1380, 'etapa_nueva'), l(60, 'trabajo_terminado')), [[1400, 1380, false, 1340], [60, 60, false, 1340]]);
+  assert.deepEqual(de(l(200, 'trabajo_empezado'), l(60, 'trabajo_terminado')), [[200, 60, true, 140]]);
 });

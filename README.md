@@ -18,7 +18,7 @@ En el computador, sin publicar: `python3 -m http.server 8000 --bind 127.0.0.1` y
 - **Un bot**: al tocar su cuadro, sus proyectos con todas las etapas.
 - **Proyectos**: la lista completa, con lo que pasa ahora y lo que sigue. Primero los que tienen a alguien trabajando.
 - **Mapa**: los bots, sus proyectos y sus etapas conectados.
-- **Historial**: en el computador agrega una línea de tiempo del día por bot.
+- **Historial**: en el computador agrega una línea de tiempo del día por bot. Al pasar por una barra se ve qué trabajo fue. Más de 3 horas sin avisos cuentan como pausa y no se dibujan.
 
 `app.js` lee los datos y dibuja el mapa y los paneles; `vistas.js` dibuja lo demás. Las letras están en `letras/`, con su licencia libre.
 

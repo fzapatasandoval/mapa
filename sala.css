@@ -121,8 +121,16 @@ h1{font-size:62px;font-weight:570;font-stretch:125%;letter-spacing:-.025em;line-
 .pista{display:grid;grid-template-columns:188px minmax(0,1fr);gap:12px;align-items:center;min-height:0}
 .quien{min-width:0}.pista .quien{display:flex;gap:13px;align-items:center;font-size:15px}
 .barra-dia{position:relative;height:100%}
-.barra-dia u{position:absolute;top:22%;height:56%;border-radius:4px;background:linear-gradient(#4A4A47,#30302E);border:1px solid #5E5D58}
+.barra-dia button{position:absolute;top:22%;height:56%;border-radius:4px;background:linear-gradient(#4A4A47,#30302E);border:1px solid #5E5D58;cursor:default}
 .barra-dia .viva{background:var(--celeste);border-color:var(--celeste);box-shadow:0 0 22px -2px var(--celeste)}
+.barra-dia .sobre{background:var(--tinta);border-color:#fff;box-shadow:0 0 0 4px #9ccbff55,0 0 20px #9ccbff88;z-index:1;outline:0}
+.globo{position:fixed;z-index:3;width:300px;background:#1B1B1A;border:1px solid #4B4B48;border-radius:12px;padding:14px 16px;box-shadow:0 18px 50px #000d;font-size:14.5px;line-height:1.35;overflow-wrap:anywhere;pointer-events:none}
+.globo:after{content:"";position:absolute;left:var(--x);top:-6px;width:10px;height:10px;background:#1B1B1A;border:solid #4B4B48;border-width:1px 0 0 1px;transform:rotate(45deg)}
+.globo.arriba:after{top:auto;bottom:-6px;transform:rotate(225deg)}
+.bot-globo{display:flex;align-items:center;gap:9px;margin-bottom:7px}.bot-globo .av{width:24px;height:24px}
+.que-globo{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+.globo .suave{font-size:13px;margin-top:6px}
+.hora-globo{display:flex;justify-content:space-between;gap:12px;color:var(--celeste);font-size:13px;margin-top:9px}.hora-globo span:last-child:not(:first-child){white-space:nowrap}
 .barra-dia em{position:absolute;top:50%;transform:translateY(-50%);font-style:normal;font-size:12px;color:var(--suave);white-space:nowrap}
 .guias{position:absolute;left:200px;right:0;top:0;bottom:30px}
 .guias>span{position:absolute;top:0;bottom:0;border-left:1px solid #1E1E1D}
