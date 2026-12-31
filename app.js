@@ -2,8 +2,10 @@ import { leerEventos, construirMapa, evaluar, resumirEtapas, conexiones, clave }
 import { eventosEjemplo } from './ejemplo.js';
 import { leerFiguras, leerElenco, dibujarFigura } from './figuras.js';
 import { guardado, dueno, pedir, vigilarVersion } from './comun.js';
-import { armarHistorial } from './historial.js';
+import { armarHistorial, diaDe } from './historial.js';
 import { crearHistorial } from './panel-historial.js';
+import { el, svg, corta, hora, inicial } from './piezas.js';
+import { vistaBots, vistaBot, vistaProyectos, lineaDelDia, latir } from './vistas.js';
 
 const LECTURA_MS = 10000, SIN_LECTURA_MS = 180000;
 const $ = (id) => document.getElementById(id);
@@ -21,24 +23,6 @@ const DIBUJO = { hecha: 'M4 10l4 5 8-10', en_curso: 'M7 5l8 5-8 5z', esperando: 
 const ACCION = { idea_nueva: 'Idea', proyecto_nuevo: 'Proyecto abierto', etapa_nueva: 'Etapa nueva', etapa_empezada: 'Empezó', etapa_terminada: 'Terminó', decision: 'Decisión', espera_aprobacion: 'Por aprobar', espera_a_alguien: 'Espera', trabajo_empezado: 'Trabajo iniciado', trabajo_terminado: 'Trabajo detenido', idea_aparcada: 'Idea aparcada', idea_descartada: 'Idea descartada', proyecto_pausado: 'Proyecto en pausa', proyecto_terminado: 'Proyecto terminado' };
 const SITUACION = { aparcada: 'Aparcada', descartada: 'Descartada', pausado: 'En pausa', terminado: 'Terminado' };
 
-/** Crea un elemento. El contenido entra siempre como texto, nunca como HTML. */
-function el(tag, props = {}, ...hijos) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'css') for (const [p, x] of Object.entries(v)) p.startsWith('--') ? n.style.setProperty(p, x) : (n.style[p] = typeof x === 'number' ? x + 'px' : x);
-    else if (k === 'clase') n.className = v;
-    else if (k in n) n[k] = v; else n.setAttribute(k, v);
-  }
-  n.append(...hijos.filter((h) => h != null && h !== ''));
-  return n;
-}
-function svg(tag, attrs) {
-  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-  return n;
-}
-const corta = (t) => new Date(t).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }).replace('.', '');
-const hora = (t) => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
 const cuando = (t) => (new Date(t).toDateString() === new Date().toDateString() ? hora(t) : `${corta(t)}, ${hora(t)}`);
 const enDias = (n) => (n === 0 ? 'hoy' : n === 1 ? '1 día' : `${n} días`);
 const ir = (h) => { location.hash = h; };
@@ -78,48 +62,96 @@ const buscarVersion = vigilarVersion('version', () => ejemplo || document.active
 setInterval(buscarVersion, 60000);
 
 // ---------- Pantalla ----------
-let firma = '';
+const TITULOS = { bots: 'Sala de control', proyectos: 'Proyectos', mapa: 'Mapa', historial: 'Historial' };
+// La vista de fondo. Los paneles (un proyecto, una lista, ajustes) se abren encima y al cerrarlos se vuelve a ella.
+let vista = null;
+function leerRuta() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (/^(p=|ver=)/.test(h) || h === 'ajustes') vista ||= h.startsWith('p=') ? 'mapa' : 'bots'; // un enlace directo a un proyecto, como los de la oficina, cae en el mapa
+  else vista = h.startsWith('b=') || h in TITULOS ? h : 'bots';
+  return h;
+}
+const volver = () => ir(vista === 'bots' ? '' : encodeURIComponent(vista).replace('%3D', '='));
+
+/** Los bots en su orden fijo: el coordinador, los de figuras.json y después los nuevos que van avisando. */
+function listaBots() {
+  const l = new Map((ejemplo ? [] : elenco.visibles).map((nombre) => [clave(nombre), nombre]));
+  for (const [k, nombre] of mapa.bots) if (!l.has(k) && !elenco.ocultos.has(k)) l.set(k, nombre);
+  const primero = ([k]) => (figuras.get(k)?.[0] === 'coordinador' ? 0 : 1);
+  return [...l].sort((a, b) => primero(a) - primero(b));
+}
+
+let firma = '', firmaPanel = '';
 function pintar() {
-  const conectado = ejemplo || conexion.llave;
-  $('ajustes').hidden = $('ver-historial').hidden = !conectado;
-  const est = $('estado');
-  est.className = error ? 'mal' : '';
-  est.textContent = ejemplo ? 'Ejemplo: datos inventados' : !conectado ? '' : error ? error + (ultimaLectura ? ` Último dato: ${hora(ultimaLectura)}.` : '')
-    : ultimaLectura ? `Revisado ${hora(ultimaLectura)}` + (mapa?.ultimoAviso ? `. Último aviso ${cuando(mapa.ultimoAviso)}` : '') : 'Cargando…';
-  if (!conectado) { document.body.classList.remove('libre'); $('resumen').replaceChildren(); $('aviso').hidden = true; if (!$('mapa').querySelector('form')) $('mapa').replaceChildren(inicio()); firma = ''; panel(null); return; }
+  const conectado = !!(ejemplo || conexion.llave), h = leerRuta(), base = vista.startsWith('b=') ? 'bots' : vista;
+  $('menu').hidden = !conectado;
+  for (const a of $('menu').children) { const id = a.getAttribute('href').slice(1) || 'bots'; id === (h === 'ajustes' ? h : base) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
+  // Si todo va bien no se dice nada; el detalle de la última lectura está en Ajustes.
+  const vieja = !ejemplo && ultimaLectura && Date.now() - ultimaLectura > SIN_LECTURA_MS;
+  const texto = ejemplo ? 'Ejemplo: datos inventados' : !conectado ? '' : error ? error + (ultimaLectura ? ` Último dato: ${hora(ultimaLectura)}.` : '') : vieja ? `Sin datos nuevos desde las ${hora(ultimaLectura)}.` : ultimaLectura ? '' : 'Cargando…';
+  $('estado').hidden = !texto; $('estado').className = error || vieja ? 'mal' : ''; if ($('estado').textContent !== texto) $('estado').textContent = texto;
+  if (!conectado) { $('titulo').textContent = TITULOS.bots; $('cifras').replaceChildren(); $('aviso').hidden = true; mostrarMapa(false); document.body.dataset.vista = 'inicio'; if (!$('sala').querySelector('form')) $('sala').replaceChildren(inicio()); firma = firmaPanel = ''; panel(null); return; }
   $('aviso').hidden = !problemas.length;
   $('aviso').textContent = problemas.length ? `${problemas.length === 1 ? 'Un aviso no se pudo leer' : `${problemas.length} avisos no se pudieron leer`}: línea ${problemas.slice(0, 3).map((p) => `${p.linea} (${p.motivo})`).join(', ')}${problemas.length > 3 ? '…' : ''}` : '';
-  if (!mapa) { $('mapa').replaceChildren(); panel(null); return; }
-  if (datosHistorial.enCurso.length && location.hash === '#historial') renovarHistorial();
+  if (!mapa) { mostrarMapa(false); $('sala').replaceChildren(); firma = ''; panel(null); return; }
+  if (datosHistorial.enCurso.length && vista === 'historial') renovarHistorial();
   const v = evaluar(mapa, Date.now(), { diasEstancado });
-  if (!ejemplo && Date.now() - ultimaLectura > SIN_LECTURA_MS) v.actividad = [];
+  if (vieja) v.actividad = [];
+  v.actividad = v.actividad.filter((a) => !elenco.ocultos.has(a.bot));
+  const bots = listaBots(), dia = historial.dia();
   // Solo se redibuja si algo cambió: así no salta la pantalla ni se pierde el foco.
-  const nueva = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...plegados], location.hash, innerWidth, diasEstancado, [...figuras], elenco.visibles, [...elenco.ocultos], versionHistorial, new Date().toDateString()]);
-  if (nueva === firma) return;
-  firma = nueva;
-  resumen(v);
-  dibujar(v);
-  panel(v);
+  const datos = JSON.stringify([[...mapa.destinos.values()], [...v.porId.values()], v.actividad, [...mapa.ultimoPorBot], diasEstancado, [...figuras], bots, versionHistorial, new Date().toDateString()]);
+  const nueva = JSON.stringify([datos, vista, [...plegados], vista === 'mapa' ? h : '', innerWidth, innerHeight, vista === 'historial' ? dia : '']);
+  if (nueva !== firma) {
+    const misma = document.body.dataset.vista === vista;
+    firma = nueva;
+    document.body.dataset.vista = vista;
+    $('titulo').textContent = TITULOS[vista] || bots.find(([k]) => `b=${k}` === vista)?.[1] || vista.slice(2);
+    cifras(v);
+    mostrarMapa(vista === 'mapa');
+    vista === 'mapa' ? dibujar(v) : dibujarSala({ mapa, v, figuras, bots, ocultos: elenco.ocultos, tramos: datosHistorial.tramos, ir }, misma);
+    if (!misma) $('vista').scrollTop = 0;
+  }
+  if (firmaPanel !== datos + h) { firmaPanel = datos + h; panel(v); }
 }
-function resumen(v) {
-  const guardadas = [...mapa.destinos.values()].filter((d) => d.situacion !== 'activo').length;
-  const items = [
-    ['aprobar', v.aprobar.length, 'por aprobar', '--esperando_aprobacion'],
-    ['estancados', v.estancados.length, v.estancados.length === 1 ? 'estancado' : 'estancados', '--rojo'],
-    ['seguimiento', v.seguimiento.length, 'en seguimiento', '--esperando'],
-    ['guardados', guardadas, guardadas === 1 ? 'archivado' : 'archivados', '--suave'],
-  ].filter((i) => i[1]);
-  $('resumen').replaceChildren(...items.map(([id, n, t, c]) => el('button', { type: 'button', css: { color: `var(${c})` }, onclick: () => ir('ver=' + id) }, `${n} ${t}`)));
+function mostrarMapa(si) { $('mapa').hidden = !si; $('sala').hidden = si; if (!si) document.body.classList.remove('libre'); }
+function cifras(v) {
+  const hoy = diaDe(Date.now()), tareas = datosHistorial.tareas.filter((t) => t.hasta >= hoy).length;
+  const una = (n, texto, color, destino) => el('button', { type: 'button', clase: color, onclick: () => ir(destino) }, el('span', { clase: 'num' }, String(n)), texto);
+  $('cifras').replaceChildren(una(v.actividad.length, 'trabajando', 'celeste', ''), una(v.aprobar.length, 'por aprobar', 'morado', 'ver=aprobar'), una(tareas, tareas === 1 ? 'tarea hoy' : 'tareas hoy', '', 'historial'));
 }
+function dibujarSala(c, misma) {
+  const caja = $('sala');
+  if (vista === 'historial') {
+    // La lista conserva lo que está abierto; solo se rehace la línea de tiempo.
+    if (historial.raiz.parentNode?.parentNode !== caja.firstChild || !historial.raiz.parentNode) caja.replaceChildren(el('div', { clase: 'v-historial' }, el('div', { id: 'dia' }), el('div', { clase: 'rueda' }, historial.raiz)));
+    const lista = historial.raiz.parentNode, s = misma ? lista.scrollTop : 0;
+    historial.pintar(); lista.scrollTop = s;
+    if ($('dia').clientWidth) lineaDelDia(c, $('dia'), historial.dia());
+    return;
+  }
+  const ruedas = () => [...caja.querySelectorAll('.rueda')], antes = misma ? ruedas().map((n) => n.scrollTop) : [];
+  const foco = misma && caja.contains(document.activeElement) ? [...caja.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  if (vista === 'proyectos') vistaProyectos(c, caja); else if (vista.startsWith('b=')) vistaBot(c, caja, vista.slice(2)); else vistaBots(c, caja);
+  ruedas().forEach((n, i) => { n.scrollTop = antes[i] || 0; });
+  if (foco >= 0) caja.querySelectorAll('button')[foco]?.focus({ preventScroll: true });
+}
+function reloj() {
+  const t = new Date();
+  $('hora').textContent = t.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const f = t.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+  if ($('fecha').textContent !== f) $('fecha').textContent = f;
+  latir($('sala'));
+}
+reloj(); setInterval(reloj, 1000);
 
 function dibujar(v) {
   const cont = $('mapa');
   const visibles = [...mapa.destinos.values()].filter((d) => d.situacion === 'activo');
   const todos = [...mapa.bots].filter(([k]) => !elenco.ocultos.has(k)).map(([k, nombre]) => ({ k, nombre, items: visibles.filter((d) => d.bot && clave(d.bot) === k) }));
   const grupos = todos.filter((g) => g.items.length);
-  // Los bots sin proyectos ni ideas van juntos al final: primero los de figuras.json y después los nuevos que ya avisaron.
-  const banca = new Map((ejemplo ? [] : elenco.visibles).map((nombre) => [clave(nombre), nombre]));
-  for (const g of todos) if (!banca.has(g.k)) banca.set(g.k, g.nombre);
+  // Los bots sin proyectos ni ideas van juntos al final.
+  const banca = new Map(listaBots());
   for (const g of grupos) banca.delete(g.k);
   const sueltas = visibles.filter((d) => !d.bot);
   if (sueltas.length) grupos.push({ k: '', nombre: sueltas.every((d) => d.clase === 'idea') ? 'Ideas sin bot' : 'Sin bot', items: sueltas });
@@ -162,7 +194,7 @@ function dibujar(v) {
     }
     const b = el('button', { type: 'button', clase: 'bot' + (act ? ' activo' : '') + (g.k ? '' : ' suelto') + (figura ? ' figura' : ''), 'aria-expanded': String(!plegado), title: plegado ? 'Mostrar ramas' : 'Ocultar ramas', css: movil ? { left: cx - r, top, right: 12 } : { left: cx - 80, top: cy - r },
       onclick: () => { plegado ? plegados.delete(g.k) : plegados.add(g.k); guardado.poner('plegados', JSON.stringify([...plegados])); pintar(); } },
-      el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : g.k ? g.nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase() : ''), el('span', {}, el('span', { clase: 'dos' }, g.nombre), el('span', { clase: 'sub dos' }, sub)));
+      el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : g.k ? inicial(g.nombre) : ''), el('span', {}, el('span', { clase: 'dos' }, g.nombre), el('span', { clase: 'sub dos' }, sub)));
     lienzo.append(b);
     if (movil) y += r * 2 + 18;
     if (plegado) { y = Math.max(y, movil ? 0 : cy + 92); return; }
@@ -180,7 +212,7 @@ function dibujar(v) {
       const my = y + (movil ? alto / 2 : altoFila / 2);
       sitios.set(d.id, { y: my });
       const rama = movil ? `M${cx} ${cy + r} V${my - 10} Q${cx} ${my} ${cx + 10} ${my} H${cardX}` : curva([cx + r, cy], [cardX, my]);
-      propia ? luz(rama) : trazo(rama, idea ? '#0F766E' : '#C3CBD6', 2, idea ? '5 5' : '');
+      propia ? luz(rama) : trazo(rama, idea ? '#2FA99B' : '#C3CBD6', 2, idea ? '5 5' : '');
       const cls = (enEl.length && (idea || !nodos.some(brilla)) ? ' activo' : '') + (abierto === d.id ? ' elegido' : '') + (conocidos && !conocidos.has(d.id) ? ' nuevo' : '');
       const caja = { left: cardX, top: my - alto / 2, width: cardW, height: alto };
       if (idea) {
@@ -203,7 +235,7 @@ function dibujar(v) {
       if (ayudan.length) {
         const tam = movil ? 34 : 38, cabe = 3, fila = ayudan.slice(0, ayudan.length > cabe ? cabe - 1 : cabe);
         const cola = el('div', { clase: 'cola', title: `Ayudan: ${ayudan.map((x) => x.nombre).join(', ')}`, css: movil ? { right: 22, top: my - alto / 2 - 20 } : { left: cardX + cardW + 7, top: my - tam - 12 } },
-          ...fila.map((x) => { const f = figuras.get(x.k); return el('span', { clase: 'ayuda' + (x.ahora ? ' ahora' : '') + (f ? '' : ' letra'), css: { width: tam, height: tam } }, f ? dibujarFigura(f, svg) : x.nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase()); }),
+          ...fila.map((x) => { const f = figuras.get(x.k); return el('span', { clase: 'ayuda' + (x.ahora ? ' ahora' : '') + (f ? '' : ' letra'), css: { width: tam, height: tam } }, f ? dibujarFigura(f, svg) : inicial(x.nombre)); }),
           ayudan.length > cabe ? el('span', { clase: 'ayuda mas', css: { height: tam } }, `+${ayudan.length - fila.length}`) : null);
         lienzo.append(cola);
       }
@@ -253,10 +285,10 @@ function dibujar(v) {
     orden.forEach(([i, nivel], fila) => {
       const px = x + nivel * 28, py = y0 + fila * 30, padre = deps[i].map((p) => pos.get(p)).find(Boolean);
       pos.set(i, [px, py]);
-      if (padre) trazo(`M${padre[0]} ${padre[1] + 7} V${py} H${px - 7}`, '#0F766E', 2, '5 5');
-      else if (enMovil) S.prepend(svg('path', { d: `M${x} ${y0 - 22} V${py - 7}`, stroke: '#0F766E', 'stroke-width': 2, 'stroke-dasharray': '5 5' }));
-      else trazo(curva(desde, [px - 7, py]), '#0F766E', 2, '5 5');
-      S.append(svg('path', { d: `M${px} ${py - 7}l7 7-7 7-7-7z`, fill: d.etapas[i].estado === 'hecha' ? '#0F766E' : '#F5F7FA', stroke: '#0F766E', 'stroke-width': 2 }));
+      if (padre) trazo(`M${padre[0]} ${padre[1] + 7} V${py} H${px - 7}`, '#2FA99B', 2, '5 5');
+      else if (enMovil) S.prepend(svg('path', { d: `M${x} ${y0 - 22} V${py - 7}`, stroke: '#2FA99B', 'stroke-width': 2, 'stroke-dasharray': '5 5' }));
+      else trazo(curva(desde, [px - 7, py]), '#2FA99B', 2, '5 5');
+      S.append(svg('path', { d: `M${px} ${py - 7}l7 7-7 7-7-7z`, fill: d.etapas[i].estado === 'hecha' ? '#2FA99B' : '#080808', stroke: '#2FA99B', 'stroke-width': 2 }));
       lienzo.append(el('button', { type: 'button', clase: 'hoja linea', css: { left: px + 15, top: py - 11, maxWidth: enMovil ? W - px - 24 : 340 }, onclick: () => ir('p=' + encodeURIComponent(d.id)) }, d.etapas[i].nombre));
     });
     return y0 + orden.length * 30;
@@ -269,7 +301,7 @@ function dibujar(v) {
     [...banca].forEach(([k, nombre], i) => {
       const act = v.actividad.find((a) => a.bot === k), foco = act && mapa.destinos.get(act.destinoId), figura = figuras.get(k);
       lienzo.append(el('div', { clase: `rotulo bot banca${figura ? ' figura' : ''}${act ? ' activo' : ''}`, css: { left: x0 + (i % porFila) * celda, top: y + Math.floor(i / porFila) * 142, width: celda } },
-        el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : nombre.replace(/^bot\s+(?=\S)/i, '').slice(0, 1).toUpperCase()), el('span', { clase: 'dos' }, nombre), act ? el('span', { clase: 'sub dos' }, `Trabajando${foco ? ` en ${foco.titulo}` : ''}`) : null));
+        el('span', { clase: 'circulo', 'aria-hidden': 'true' }, figura ? dibujarFigura(figura, svg) : inicial(nombre)), el('span', { clase: 'dos' }, nombre), act ? el('span', { clase: 'sub dos' }, `Trabajando${foco ? ` en ${foco.titulo}` : ''}`) : null));
     });
     y += Math.ceil(banca.size / porFila) * 142 + 10;
     if (!movil) ancho = Math.max(ancho, x0 + Math.min(banca.size, porFila) * celda + 20);
@@ -291,28 +323,28 @@ function dibujar(v) {
 
 // ---------- Mover y acercar (computador) ----------
 const ZOOM_MIN = 0.1, ZOOM_MAX = 2.5;
-let vista = { x: 28, y: 0, z: 1 };
-try { const g = JSON.parse(guardado.leer('vista')); if (g && [g.x, g.y, g.z].every(Number.isFinite) && g.z >= ZOOM_MIN && g.z <= ZOOM_MAX) vista = g; } catch { /* vista inicial */ }
+let encuadre = { x: 28, y: 0, z: 1 };
+try { const g = JSON.parse(guardado.leer('vista')); if (g && [g.x, g.y, g.z].every(Number.isFinite) && g.z >= ZOOM_MIN && g.z <= ZOOM_MAX) encuadre = g; } catch { /* encuadre inicial */ }
 const libre = () => document.body.classList.contains('libre');
 let guardarVista;
 function mover() {
   const l = $('mapa').querySelector('.lienzo');
   if (!l) return;
-  l.style.transform = `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})`;
-  const n = $('nivel'); if (n) n.textContent = `${Math.round(vista.z * 100)}%`;
-  clearTimeout(guardarVista); guardarVista = setTimeout(() => guardado.poner('vista', JSON.stringify(vista)), 300);
+  l.style.transform = `translate(${encuadre.x}px, ${encuadre.y}px) scale(${encuadre.z})`;
+  const n = $('nivel'); if (n) n.textContent = `${Math.round(encuadre.z * 100)}%`;
+  clearTimeout(guardarVista); guardarVista = setTimeout(() => guardado.poner('vista', JSON.stringify(encuadre)), 300);
 }
 /** Cambia el zoom dejando quieto el punto (px, py) del recuadro. */
 function acercar(factor, px, py) {
   const c = $('mapa'); px ??= c.clientWidth / 2; py ??= c.clientHeight / 2;
-  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, vista.z * factor)), f = z / vista.z;
-  vista = { x: px - (px - vista.x) * f, y: py - (py - vista.y) * f, z };
+  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, encuadre.z * factor)), f = z / encuadre.z;
+  encuadre = { x: px - (px - encuadre.x) * f, y: py - (py - encuadre.y) * f, z };
   mover();
 }
 function verTodo() {
   const c = $('mapa'), l = c.querySelector('.lienzo');
   const z = Math.min(1, Math.max(ZOOM_MIN, Math.min((c.clientWidth - 56) / l.offsetWidth, (c.clientHeight - 40) / l.offsetHeight)));
-  vista = { x: (c.clientWidth - l.offsetWidth * z) / 2, y: Math.max(10, (c.clientHeight - l.offsetHeight * z) / 2), z };
+  encuadre = { x: (c.clientWidth - l.offsetWidth * z) / 2, y: Math.max(10, (c.clientHeight - l.offsetHeight * z) / 2), z };
   mover();
 }
 function controles() {
@@ -330,7 +362,7 @@ function controles() {
     if (e.ctrlKey || e.metaKey) acercar(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * paso)) * 0.01), ...local(e));
     else {
       const lado = e.shiftKey && !e.deltaX;
-      vista.x -= (lado ? e.deltaY : e.deltaX) * paso; vista.y -= (lado ? 0 : e.deltaY) * paso; mover();
+      encuadre.x -= (lado ? e.deltaY : e.deltaX) * paso; encuadre.y -= (lado ? 0 : e.deltaY) * paso; mover();
     }
   }, { passive: false });
   // Safari avisa el pellizco del trackpad de otra forma.
@@ -352,7 +384,7 @@ function controles() {
       const otro = [...dedos].find(([id]) => id !== e.pointerId)[1], r = c.getBoundingClientRect();
       const d0 = Math.hypot(antes[0] - otro[0], antes[1] - otro[1]) || 1, d1 = Math.hypot(e.clientX - otro[0], e.clientY - otro[1]) || 1;
       acercar(d1 / d0, otro[0] - r.left, otro[1] - r.top);
-    } else { vista.x += e.clientX - antes[0]; vista.y += e.clientY - antes[1]; mover(); }
+    } else { encuadre.x += e.clientX - antes[0]; encuadre.y += e.clientY - antes[1]; mover(); }
     dedos.set(e.pointerId, [e.clientX, e.clientY]);
   });
   const soltar = (e) => { dedos.delete(e.pointerId); if (!dedos.size) c.classList.remove('arrastrando'); };
@@ -365,8 +397,8 @@ function controles() {
     c.scrollTop = c.scrollLeft = 0;
     if (!e.target.matches(':focus-visible') || e.target.closest('.controles')) return;
     const r = c.getBoundingClientRect(), n = e.target.getBoundingClientRect();
-    if (n.left < r.left || n.right > r.right) vista.x += r.left + r.width / 2 - (n.left + n.width / 2);
-    if (n.top < r.top || n.bottom > r.bottom) vista.y += r.top + r.height / 2 - (n.top + n.height / 2);
+    if (n.left < r.left || n.right > r.right) encuadre.x += r.left + r.width / 2 - (n.left + n.width / 2);
+    if (n.top < r.top || n.bottom > r.bottom) encuadre.y += r.top + r.height / 2 - (n.top + n.height / 2);
     mover();
   });
 }
@@ -376,23 +408,19 @@ function abrirPanel(...hijos) {
   const p = $('panel'), antes = p.dataset.de === location.hash ? p.scrollTop : 0, estaba = !p.hidden && p.dataset.de === location.hash;
   p.dataset.de = location.hash;
   p.hidden = false;
-  p.replaceChildren(el('button', { type: 'button', clase: 'enlace', onclick: () => ir('') }, 'Volver al mapa'), ...hijos);
+  p.replaceChildren(el('button', { type: 'button', clase: 'enlace', onclick: volver }, 'Cerrar'), ...hijos.filter(Boolean));
   p.scrollTop = antes;
   if (!estaba) { const h = p.querySelector('h2'); if (h) { h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true }); } }
 }
-let scrollMapa = null;
 const bloque = (t, color, ...hijos) => [el('h3', color ? { css: { '--c': `var(${color})` } } : {}, t), ...hijos];
 function panel(v) {
   const h = decodeURIComponent(location.hash.slice(1));
   const d = v && h.startsWith('p=') ? mapa.destinos.get(h.slice(2)) : null;
   const lista = v && h.startsWith('ver=') ? h.slice(4) : null;
-  const quiere = d || lista || (v && h === 'historial') || (h === 'ajustes' && (ejemplo || conexion.llave));
-  if (quiere && $('panel').hidden) scrollMapa = scrollY; // antes de ocultar el mapa en el celular
-  document.body.classList.toggle('con-panel', !!quiere);
-  if (!quiere) { $('panel').hidden = true; $('panel').dataset.de = ''; if (scrollMapa != null) { scrollTo(0, scrollMapa); scrollMapa = null; } return; }
-  if (d) detalle(d, v.porId.get(d.id)); else if (lista) listado(lista, v); else if (h === 'historial') { historial.pintar(); abrirPanel(el('h2', {}, 'Historial'), historial.raiz); } else if ($('panel').dataset.de !== location.hash) ajustes();
+  if (d) detalle(d, v.porId.get(d.id)); else if (lista) listado(lista, v);
+  else if (h === 'ajustes' && (ejemplo || conexion.llave)) { if ($('panel').dataset.de !== location.hash) ajustes(); } else { $('panel').hidden = true; $('panel').dataset.de = ''; }
 }
-const historial = crearHistorial(() => ({ datos: datosHistorial, figuras, abrir: (id) => ir('p=' + encodeURIComponent(id)) }));
+const historial = crearHistorial(() => ({ datos: datosHistorial, figuras, abrir: (id) => ir('p=' + encodeURIComponent(id)), alCambiar: pintar }));
 function detalle(d, e) {
   const ultimo = d.historial.filter((x) => !x.tipo.startsWith('trabajo_') && x.texto).at(-1);
   const linea = (x) => [ACCION[x.tipo], x.etapa].filter(Boolean).join(': ');
@@ -449,7 +477,7 @@ function ajustes() {
     const n = Number(dias.value);
     if (dias.value !== '' && Number.isInteger(n) && n >= 0) { diasEstancado = n; guardado.poner('dias', n); pintar(); }
   } });
-  abrirPanel(el('h2', {}, 'Ajustes'), el('form', { onsubmit: (e) => e.preventDefault() }, el('label', {}, 'Marcar como estancado después de estos días sin avance', dias)),
+  abrirPanel(el('h2', {}, 'Ajustes'), ejemplo || !ultimaLectura ? null : el('p', { clase: 'm' }, `Revisado ${hora(ultimaLectura)}` + (mapa?.ultimoAviso ? `. Último aviso ${cuando(mapa.ultimoAviso)}` : '')), el('form', { onsubmit: (e) => e.preventDefault() }, el('label', {}, 'Marcar como estancado después de estos días sin avance', dias)),
     ...bloque(ejemplo ? 'Conectar tus datos' : 'Cambiar la clave', '', formulario('Guardar clave')),
     el('p', { css: { marginTop: 24 } }, el('button', { type: 'button', clase: 'enlace', onclick: () => {
       if (!ejemplo) { conexion.llave = null; guardado.poner('llave', null); }
@@ -461,7 +489,5 @@ addEventListener('hashchange', pintar);
 let espera; addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(pintar, 150); });
 document.addEventListener('visibilitychange', buscarVersion);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !ejemplo && conexion.llave) ciclo(); });
-$('ajustes').onclick = () => ir('ajustes');
-$('ver-historial').onclick = () => ir(location.hash === '#historial' ? '' : 'historial');
 ciclo();
 buscarVersion();

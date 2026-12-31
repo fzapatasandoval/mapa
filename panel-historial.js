@@ -17,7 +17,7 @@ const fecha = (t, o) => new Date(t).toLocaleDateString('es-CL', o).replace(/\./g
 const cuantas = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const duracion = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'menos de 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
 
-/** `opciones()` entrega lo que cambia: { datos, figuras, abrir }. */
+/** `opciones()` entrega lo que cambia: { datos, figuras, abrir } y, si sirve, `alCambiar` (se llama al elegir otro periodo). */
 export function crearHistorial(opciones) {
   const raiz = el('div', { clase: 'historial' }), abiertas = new Set();
   let modo = 'dia', ancla = diaDe(Date.now()), bot = null, hoyVisto = ancla;
@@ -32,7 +32,7 @@ export function crearHistorial(opciones) {
     if (modo === 'mes') return mayus(fecha(a, { month: 'long', year: 'numeric' }));
     return `${fecha(a, { day: 'numeric', month: 'short' })} al ${fecha(sumarDias(b, -1), { day: 'numeric', month: 'short' })}`;
   };
-  const ir = (f) => () => { f(); pintar(); };
+  const ir = (f) => () => { f(); pintar(); opciones().alCambiar?.(); };
   // A la vista queda la tarea y su responsable. Lo que hicieron los demás aparece al abrirla.
   function fila(t) {
     const abierta = abiertas.has(t.id), hay = t.pasos.length > 0, otros = t.bots.slice(1), partes = [t.proyecto, t.conInicio && duracion(t.hasta - t.desde)].filter(Boolean).join(' · ');
@@ -70,5 +70,5 @@ export function crearHistorial(opciones) {
     return el('div', { clase: `barras ${modo}` }, ...l.map((d, i) => { const n = dias.get(d)?.length || 0; return el('button', { type: 'button', disabled: d > hoy, clase: d === hoy ? 'es-hoy' : '', 'aria-label': `${fecha(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${cuantas(n, 'tarea', 'tareas')}`, title: cuantas(n, 'tarea', 'tareas'), onclick: ir(() => { modo = 'dia'; ancla = d; }) },
       el('span', { clase: 'num' }, n && modo === 'semana' ? String(n) : ''), el('i', { css: { height: `${n ? Math.max(8, (n / max) * 100) : 0}%` } }), el('span', {}, modo === 'semana' ? fecha(d, { weekday: 'short' }).slice(0, 3) : i % 5 === 0 ? String(i + 1) : '')); }));
   }
-  return { raiz, pintar };
+  return { raiz, pintar, dia: () => ancla };
 }

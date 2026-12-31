@@ -27,12 +27,14 @@ export function leerEventos(contenido) {
     if (!TIPOS.has(e.tipo)) return mal(`tipo desconocido: ${String(e.tipo).slice(0, 40)}`);
     const fecha = Date.parse(e.fecha);
     if (Number.isNaN(fecha)) return mal('fecha no válida');
-    if (!esTexto(e.destinoId) && !e.tipo.startsWith('trabajo_')) return mal('falta destinoId');
+    // Algunos bots escriben "pendiente" cuando el trabajo no tiene proyecto.
+    const destinoId = esTexto(e.destinoId) && clave(e.destinoId) !== 'pendiente' ? e.destinoId.trim() : null;
+    if (!destinoId && !e.tipo.startsWith('trabajo_')) return mal('falta destinoId');
     if (e.tipo.startsWith('etapa_') && !esTexto(e.etapa)) return mal('falta el nombre de la etapa');
     const bot = esTexto(e.bot) && clave(e.bot) !== 'pendiente' ? e.bot.trim().replace(/^@/, '') : null;
     eventos.push({
       fecha, tipo: e.tipo, bot,
-      destinoId: esTexto(e.destinoId) ? e.destinoId.trim() : null,
+      destinoId,
       titulo: esTexto(e.titulo) ? e.titulo.trim() : null,
       etapa: esTexto(e.etapa) ? e.etapa.trim() : null,
       texto: esTexto(e.texto) ? e.texto.trim() : '',

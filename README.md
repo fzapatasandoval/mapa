@@ -1,4 +1,4 @@
-# Mapa
+# Sala de control
 
 Una página para ver en qué está cada bot, cada proyecto y cada idea. Solo muestra: no cambia ni envía nada.
 
@@ -12,7 +12,17 @@ La página no contiene datos. Los lee cada 10 segundos desde `eventos.jsonl`, en
 
 En el computador, sin publicar: `python3 -m http.server 8000 --bind 127.0.0.1` y abre `http://127.0.0.1:8000`.
 
-## Moverse en el computador
+## Las vistas
+
+- **Bots**: un cuadro por bot, siempre en el mismo lugar. El que trabaja se ilumina y muestra su tarea y cuánto lleva. Los cuadros cambian de tamaño para que quepan todos. Al lado, lo que espera tu aprobación.
+- **Un bot**: al tocar su cuadro, sus proyectos con todas las etapas.
+- **Proyectos**: la lista completa, con lo que pasa ahora y lo que sigue. Primero los que tienen a alguien trabajando.
+- **Mapa**: los bots, sus proyectos y sus etapas conectados.
+- **Historial**: en el computador agrega una línea de tiempo del día por bot.
+
+`app.js` lee los datos y dibuja el mapa y los paneles; `vistas.js` dibuja lo demás. Las letras están en `letras/`, con su licencia libre.
+
+## Moverse en el mapa, en el computador
 
 Arrastra con el mouse o desliza dos dedos en el trackpad para moverte. Pellizca, o usa Ctrl/Cmd y la rueda, para acercar y alejar. **Ver todo** encuadra el mapa completo.
 
@@ -59,7 +69,7 @@ Estancado: más de 5 días sin avance (se cambia en Ajustes). Seguimiento: 2 dí
 
 En el repositorio de datos, `figuras.json` dice qué dibujo usa cada bot: `{"Nombre del bot": ["flor", "verde"]}`. Sin él, cada bot muestra su inicial. Se vuelve a leer al recargar la página o cuando llega un aviso.
 
-El mapa muestra siempre a los bots de este archivo, aunque no tengan proyectos, y suma solo a los bots nuevos cuando mandan su primer aviso. Con `"Nombre del bot": "oculto"` ese bot y sus ramas no salen en el mapa; sus avisos siguen guardados y en el historial.
+La sala muestra siempre a los bots de este archivo, en ese orden y con el coordinador primero, y suma solo a los bots nuevos cuando mandan su primer aviso. Con `"Nombre del bot": "oculto"` ese bot y sus ramas no salen en la sala; sus avisos siguen guardados y en el historial.
 
 - Formas: `cuadrado`, `triangulo`, `circulo`, `ovalo`, `pastilla`, `flor`, `hexagono`, `nube`, `coordinador`.
 - Colores: `azul`, `cafe`, `rosado`, `naranjo`, `rojo`, `verde`, `negro`, `ambar`, `gris`.

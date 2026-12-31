@@ -66,6 +66,7 @@ export function armarHistorial(eventos, destinos, ahora = Date.now()) {
   }
   return {
     tareas: tareas.sort((a, b) => b.hasta - a.hasta), enCurso: enCurso.map((t) => ({ t: t.desde, bot: t.bot, bots: t.bot ? [t.bot] : [] })), sinCierre,
+    tramos: trabajos.map((j) => ({ k: j.k, desde: j.desde, hasta: j.hasta, abierto: j.abierto, conInicio: j.conInicio })),
     previas: previas.map((e) => ({ t: e.fecha, bot: e.bot, bots: e.bot ? [e.bot] : [], destinoId: e.destinoId, proyecto: destinos.get(e.destinoId)?.titulo || null, texto: e.etapa || 'Proyecto terminado' })),
   };
 }
