@@ -59,8 +59,10 @@ Estancado: más de 5 días sin avance (se cambia en Ajustes). Seguimiento: 2 dí
 
 En el repositorio de datos, `figuras.json` dice qué dibujo usa cada bot: `{"Nombre del bot": ["flor", "verde"]}`. Sin él, cada bot muestra su inicial. Se vuelve a leer al recargar la página o cuando llega un aviso.
 
-- Formas: `cuadrado`, `triangulo`, `circulo`, `flor`, `hexagono`, `nube`, `coordinador`.
-- Colores: `azul`, `cafe`, `rosado`, `naranjo`, `rojo`, `verde`, `negro`.
+El mapa muestra siempre a los bots de este archivo, aunque no tengan proyectos, y suma solo a los bots nuevos cuando mandan su primer aviso. Con `"Nombre del bot": "oculto"` ese bot y sus ramas no salen en el mapa; sus avisos siguen guardados y en el historial.
+
+- Formas: `cuadrado`, `triangulo`, `circulo`, `ovalo`, `pastilla`, `flor`, `hexagono`, `nube`, `coordinador`.
+- Colores: `azul`, `cafe`, `rosado`, `naranjo`, `rojo`, `verde`, `negro`, `ambar`, `gris`.
 
 ## La oficina
 
