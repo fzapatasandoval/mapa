@@ -1,5 +1,8 @@
 // Piezas chicas que comparten las vistas: crear elementos, fechas y el reparto de los cuadros.
 
+export const ESTADOS = { hecha: 'Hecha', en_curso: 'En curso', esperando: 'Espera a otro', esperando_aprobacion: 'Por aprobar', pendiente: 'Pendiente' };
+export const enDias = (n) => (n === 0 ? 'hoy' : n === 1 ? '1 día' : `${n} días`);
+
 /** Crea un elemento. El contenido entra siempre como texto, nunca como HTML. */
 export function el(tag, props = {}, ...hijos) {
   const n = document.createElement(tag);

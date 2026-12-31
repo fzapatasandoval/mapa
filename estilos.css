@@ -5,7 +5,6 @@
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
 :focus-visible{outline:3px solid #7FA8FF;outline-offset:2px;border-radius:8px}
-#mapa{position:relative;height:100%}
 .lienzo{position:relative}
 .lienzo svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
 .lienzo>button,.lienzo>.rotulo{position:absolute}
@@ -73,12 +72,6 @@ input{padding:12px;border:1.5px solid #5B5A55;border-radius:9px;background:var(-
 .ayuda.ahora{opacity:.72;filter:drop-shadow(0 0 5px #4f86ff) drop-shadow(0 0 11px #4f86ff);animation:flotar 2.4s ease-in-out infinite;z-index:1}
 .ayuda.mas{opacity:1;color:var(--suave);font-size:13px;font-weight:600;margin-left:17px}
 @keyframes flotar{50%{transform:translateY(-4px)}}
-.libre #mapa{overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.libre #mapa.arrastrando,.libre #mapa.arrastrando *{cursor:grabbing}
-.libre .lienzo{position:absolute;left:0;top:0;transform-origin:0 0}
-.controles{position:absolute;right:24px;bottom:20px;display:flex;align-items:center;background:#1A1A19;border:1.5px solid var(--linea);border-radius:10px;font-weight:600;cursor:default}
-.controles button{padding:9px 15px}
-.controles span{min-width:46px;text-align:center;font-size:13px;color:var(--suave)}
 @media(max-width:819px){
  .bot{flex-direction:row;text-align:left;width:auto;gap:12px;font-size:16px}
  .circulo{width:44px;height:44px;font-size:17px;margin:0}
