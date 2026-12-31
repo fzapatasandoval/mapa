@@ -17,14 +17,10 @@ En el computador, sin publicar: `python3 -m http.server 8000 --bind 127.0.0.1` y
 - **Bots**: un cuadro por bot, siempre en el mismo lugar. El que trabaja se ilumina y muestra su tarea y cuánto lleva. Los cuadros cambian de tamaño para que quepan todos. Al lado, lo que espera tu aprobación.
 - **Un bot**: al tocar su cuadro, sus proyectos con todas las etapas.
 - **Proyectos**: la lista completa, con lo que pasa ahora y lo que sigue. Primero los que tienen a alguien trabajando.
-- **Mapa**: los bots, sus proyectos y sus etapas conectados.
+- **Mapa**: los bots, sus proyectos y sus etapas conectados, todo en una pantalla. Los que trabajan suben y se iluminan; abajo quedan los que no tienen proyectos. Al pasar el mouse se ve el detalle. Las ideas de cada bot están al tocarlo. En el celular va hacia abajo.
 - **Historial**: en el computador agrega una línea de tiempo del día por bot. Al pasar por una barra se ve qué trabajo fue. Más de 3 horas sin avisos cuentan como pausa y no se dibujan.
 
-`app.js` lee los datos y dibuja el mapa y los paneles; `vistas.js` dibuja lo demás. Las letras están en `letras/`, con su licencia libre.
-
-## Moverse en el mapa, en el computador
-
-Arrastra con el mouse o desliza dos dedos en el trackpad para moverte. Pellizca, o usa Ctrl/Cmd y la rueda, para acercar y alejar. **Ver todo** encuadra el mapa completo.
+`app.js` lee los datos y dibuja los paneles; `mapa.js`, el mapa; `vistas.js`, lo demás. Las letras están en `letras/`, con su licencia libre.
 
 ## Bots que ayudan
 

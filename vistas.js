@@ -16,7 +16,7 @@ export function cara(c, nombre, clase = '') {
   return el('span', { clase: `av ${clase}${f ? '' : ' letra'}`, 'aria-hidden': 'true' }, f ? dibujarFigura(f, svg) : nombre ? inicial(nombre) : '');
 }
 const actividadDe = (c, k) => c.v.actividad.find((a) => a.bot === k);
-const queHace = (c, a) => a.texto || a.etapa || c.mapa.destinos.get(a.destinoId)?.titulo || 'Trabajando';
+export const queHace = (c, a) => a.texto || a.etapa || c.mapa.destinos.get(a.destinoId)?.titulo || 'Trabajando';
 const abrir = (c, d) => () => c.ir('p=' + encodeURIComponent(d.id));
 const deBot = (c, k) => [...c.mapa.destinos.values()].filter((d) => d.situacion === 'activo' && clave(d.bot) === k);
 
@@ -26,7 +26,7 @@ export function latir(raiz) {
   for (const n of raiz.querySelectorAll('[data-corre]')) n.textContent = cronometro(ahora - n.dataset.corre);
   for (const n of raiz.querySelectorAll('[data-libre]')) { const t = libreDesde(Number(n.dataset.libre), ahora); if (n.textContent !== t) n.textContent = t; }
 }
-const corre = (t) => { const n = el('span', { clase: 'num' }, cronometro(Date.now() - t)); n.dataset.corre = t; return n; };
+export const corre = (t) => { const n = el('span', { clase: 'num' }, cronometro(Date.now() - t)); n.dataset.corre = t; return n; };
 const libre = (c, k, tag = 'p') => { const t = c.mapa.ultimoPorBot.get(k) || 0, n = el(tag, {}, libreDesde(t)); n.dataset.libre = t; return n; };
 
 // ---------- Bots ----------
@@ -135,15 +135,36 @@ function mostrarGlobo(caja, u) {
   if (!b) return;
   const { t, nombre } = b, proyecto = caja.datos.mapa.destinos.get(t.destinoId)?.titulo, texto = horario(t);
   u.classList.add('sobre');
-  const g = el('div', { clase: 'globo', role: 'status' }, el('div', { clase: 'bot-globo' }, cara(caja.datos, nombre), el('b', {}, nombre)), el('p', { clase: 'que-globo' }, t.texto), proyecto ? el('p', { clase: 'suave' }, proyecto) : null,
-    el('div', { clase: 'num hora-globo' }, el('span', {}, texto.charAt(0).toUpperCase() + texto.slice(1)), t.fin == null ? corre(t.inicio) : t.inicio == null ? null : el('span', {}, duracionCorta(t.fin - t.inicio))));
-  caja.append(g);
-  // Debajo de la barra; si no cabe, encima. Siempre dentro de la pantalla.
   const r = u.getBoundingClientRect(), centro = r.width > 60 && caja.puntero ? Math.min(r.right - 8, Math.max(r.left + 8, caja.puntero)) : r.left + Math.min(r.width, 60) / 2;
+  globo(caja, r, centro, el('div', { clase: 'bot-globo' }, cara(caja.datos, nombre), el('b', {}, nombre)), el('p', { clase: 'que-globo' }, t.texto), proyecto ? el('p', { clase: 'suave' }, proyecto) : null,
+    el('div', { clase: 'num hora-globo' }, el('span', {}, texto.charAt(0).toUpperCase() + texto.slice(1)), t.fin == null ? corre(t.inicio) : t.inicio == null ? null : el('span', {}, duracionCorta(t.fin - t.inicio))));
+}
+/** Recuadro con `hijos` debajo de lo que se está mirando (`r`); si no cabe, encima. Siempre dentro de la pantalla. */
+export function globo(caja, r, centro, ...hijos) {
+  const g = el('div', { clase: 'globo', role: 'status' }, ...hijos);
+  caja.append(g);
   const izq = Math.max(12, Math.min(centro - 46, innerWidth - g.offsetWidth - 12)), abajo = r.bottom + 13 + g.offsetHeight < innerHeight - 8;
   g.classList.toggle('arriba', !abajo);
   Object.assign(g.style, { left: `${izq}px`, top: `${abajo ? r.bottom + 13 : Math.max(8, r.top - 13 - g.offsetHeight)}px` });
   g.style.setProperty('--x', `${centro - izq - 5}px`);
+}
+/** Muestra la nota de cada elemento de `caja.notas` (elemento → función que arma el contenido) al pasar el mouse o llegar con el teclado. */
+export function escucharGlobo(caja) {
+  const quitar = () => { caja.querySelector('.globo')?.remove(); caja.notado = null; };
+  const ver = (n) => { if (n === caja.notado) return; quitar(); if (!n) return; caja.notado = n; const r = n.getBoundingClientRect(); globo(caja, r, r.left + Math.min(r.width / 2, 46), ...caja.notas.get(n)()); };
+  // Llegaron datos nuevos: si el mouse sigue ahí, el recuadro también.
+  const bajo = caja.raton && document.elementFromPoint(caja.raton[0], caja.raton[1]);
+  caja.notado = null;
+  const de = (t) => { for (let n = t; n && n !== caja; n = n.parentElement) if (caja.notas?.has(n)) return n; return null; };
+  if (bajo && caja.contains(bajo)) ver(de(bajo));
+  if (caja.escuchaGlobo) return;
+  caja.escuchaGlobo = true;
+  caja.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { caja.raton = [e.clientX, e.clientY]; if (caja.notas) ver(de(e.target)); } });
+  caja.addEventListener('pointerleave', () => { caja.raton = null; if (caja.notas) quitar(); });
+  caja.addEventListener('focusin', (e) => { if (caja.notas && e.target.matches(':focus-visible')) ver(de(e.target)); });
+  caja.addEventListener('focusout', () => { if (caja.notas && !caja.raton) quitar(); });
+  caja.addEventListener('keydown', (e) => { if (caja.notas && e.key === 'Escape') quitar(); });
+  caja.addEventListener('scroll', () => { if (caja.notas) quitar(); }, true);
 }
 function escuchar(caja) {
   caja.escucha = true;
